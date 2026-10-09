@@ -1,8 +1,10 @@
-name: Compilar BR PRO Android
+name: Compilar BR PRO Android (celular e TV)
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -11,33 +13,60 @@ permissions:
 jobs:
   compilar:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Baixar arquivos do repositorio
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Preparar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Instalar SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Instalar plataforma Android 35
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
 
-      - name: Compilar APK
+      - name: Encontrar projeto Android
+        id: projeto
+        shell: bash
         run: |
-          unzip -q BR_PRO_ANDROID_TV_RC1_1_CELULAR_E_TV_PROJETO.zip -d brpro
-          cd brpro/BR_PRO_ANDROID_TV_RC1_1
-          gradle --no-daemon assembleDebug
+          set -euo pipefail
+          PROJETO="$(find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)"
+          if [ -z "$PROJETO" ]; then
+            ZIP="$(find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -iname '*BR_PRO*ANDROID*.zip' -print -quit)"
+            if [ -z "$ZIP" ]; then
+              echo 'ERRO: Projeto Android ou ZIP nao encontrado no repositorio.'
+              echo 'Envie o BR_PRO_ANDROID_TV_RC1_1_CELULAR_E_TV_PROJETO.zip ou os arquivos extraidos.'
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/brpro-android"
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/brpro-android"
+            PROJETO="$(find "$RUNNER_TEMP/brpro-android" -maxdepth 6 -type f -name settings.gradle -print -quit)"
+          fi
+          if [ -z "$PROJETO" ]; then
+            echo 'ERRO: O arquivo settings.gradle nao foi encontrado no projeto.'
+            exit 1
+          fi
+          PASTA="$(dirname "$PROJETO")"
+          echo "project_dir=$PASTA" >> "$GITHUB_OUTPUT"
+          echo "Projeto encontrado em: $PASTA"
+
+      - name: Compilar APK de testes
+        working-directory: ${{ steps.projeto.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: BR_PRO_Android_APK
-          path: brpro/BR_PRO_ANDROID_TV_RC1_1/app/build/outputs/apk/debug/app-debug.apk
+          name: BR_PRO_Android_Celular_TV_APK
+          path: ${{ steps.projeto.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
