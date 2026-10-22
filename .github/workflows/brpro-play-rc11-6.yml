@@ -1,0 +1,158 @@
+name: BR PRO Play RC11.6 - Correcao Kotlin favoritos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar BR PRO RC11.6 e registrar erros
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      KEYSTORE_BASE64: ${{ secrets.BRPRO_UPLOAD_KEYSTORE_B64 }}
+      BRPRO_STORE_PASSWORD: ${{ secrets.BRPRO_UPLOAD_STORE_PASSWORD }}
+      BRPRO_KEY_ALIAS: ${{ secrets.BRPRO_UPLOAD_KEY_ALIAS }}
+      BRPRO_KEY_PASSWORD: ${{ secrets.BRPRO_UPLOAD_KEY_PASSWORD }}
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Encontrar exclusivamente o projeto Play RC11.6
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/BRPRO_VPLAYO_PLAY_RC11_6_DEMO_VIDEO_CAPAS.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo 'ERRO: envie BRPRO_VPLAYO_PLAY_RC11_6_DEMO_VIDEO_CAPAS.zip para a raiz do repositorio.'
+            find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' -printf '%f\\n'
+            exit 1
+          fi
+          echo "Fonte selecionada: $(basename "$ZIP")"
+          unzip -tq "$ZIP"
+          mkdir -p "$RUNNER_TEMP/brpro-rc11-6-src"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/brpro-rc11-6-src"
+          PROJECT="$(find "$RUNNER_TEMP/brpro-rc11-6-src" -maxdepth 3 -type f -name settings.gradle.kts -print -quit)"
+          test -n "$PROJECT" || { echo 'ERRO: settings.gradle.kts ausente'; exit 1; }
+          DIR="$(dirname "$PROJECT")"
+          grep -q '2.3.21' "$DIR/build.gradle.kts" || { echo 'ERRO: Kotlin 2.3.21 ausente'; exit 1; }
+          grep -q '?: 16' "$DIR/player/build.gradle.kts" || { echo 'ERRO: versionCode RC11.6 não encontrado'; exit 1; }
+          grep -q '?: "1.1.6"' "$DIR/player/build.gradle.kts" || { echo 'ERRO: versionName 1.1.6 não encontrado'; exit 1; }
+          test -f "$DIR/player/src/main/res/xml/file_paths.xml" || { echo 'ERRO: file_paths.xml ausente'; exit 1; }
+          test -f "$DIR/player/src/main/java/com/viraplay/player/BrProLayoutMode.kt" || { echo 'ERRO: seletor TV/celular ausente'; exit 1; }
+          grep -q 'Http.postJsonResponse' "$DIR/player/src/main/java/com/viraplay/player/BrProPanel.kt" || { echo 'ERRO: integração de login ausente'; exit 1; }
+          if grep -R -nE 'UpdateManager\\(|AppUpdateInfo|InstallLaunchResult' "$DIR/player/src/main/java"; then
+            echo 'ERRO: atualizador legado incompatível ainda presente.'
+            exit 1
+          fi
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Projeto RC11.6 em: $DIR"
+
+      - name: Validar correções RC11.6 e favoritos
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: python3 tests/check_rc11_6_static.py
+
+      - name: Preparar Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Configurar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compilar APK de teste para Android ARM64
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          set -uo pipefail
+          gradle --no-daemon :player:assembleDebug -PbrproTargetAbi=arm64-v8a --console=plain 2>&1 | tee "$RUNNER_TEMP/brpro-rc11-6-arm64.log"
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" -ne 0 ]; then
+            grep -nEi '(^e: |error:|^FAILURE:|FAILED|Caused by:|Unresolved reference|Could not resolve)' "$RUNNER_TEMP/brpro-rc11-6-arm64.log" | tail -n 100 || true
+            exit "$STATUS"
+          fi
+          mkdir -p "$RUNNER_TEMP/brpro-rc11-6-apks"
+          cp player/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/brpro-rc11-6-apks/BRPRO-RC11.6-ARM64-TESTE.apk"
+          python3 tools/report_package_size.py "$RUNNER_TEMP/brpro-rc11-6-apks/BRPRO-RC11.6-ARM64-TESTE.apk"
+          cp RELATORIO_TAMANHO_BRPRO.txt "$RUNNER_TEMP/brpro-rc11-6-size.txt"
+
+      - name: Compilar AAB de publicação assinado quando as chaves estiverem configuradas
+        id: signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] && [ -z "${BRPRO_STORE_PASSWORD:-}" ] && [ -z "${BRPRO_KEY_ALIAS:-}" ] && [ -z "${BRPRO_KEY_PASSWORD:-}" ]; then
+            echo 'Sem chave de assinatura: workflow vai entregar somente APK debug de teste.'
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${BRPRO_STORE_PASSWORD:-}" ] || [ -z "${BRPRO_KEY_ALIAS:-}" ] || [ -z "${BRPRO_KEY_PASSWORD:-}" ]; then
+            echo 'ERRO: configure os quatro GitHub Secrets BRPRO_UPLOAD_* para gerar AAB assinado.'
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/brpro-upload.jks"
+          chmod 600 "$RUNNER_TEMP/brpro-upload.jks"
+          echo "BRPRO_KEYSTORE_PATH=$RUNNER_TEMP/brpro-upload.jks" >> "$GITHUB_ENV"
+          echo 'enabled=true' >> "$GITHUB_OUTPUT"
+
+      - name: Compilar AAB RC11.6
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: gradle --no-daemon :player:clean :player:bundleRelease --console=plain --stacktrace
+        env:
+          BRPRO_STORE_PASSWORD: ${{ secrets.BRPRO_UPLOAD_STORE_PASSWORD }}
+          BRPRO_KEY_ALIAS: ${{ secrets.BRPRO_UPLOAD_KEY_ALIAS }}
+          BRPRO_KEY_PASSWORD: ${{ secrets.BRPRO_UPLOAD_KEY_PASSWORD }}
+
+      - name: Verificar bibliotecas nativas do AAB
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          set -euo pipefail
+          AAB="$(find player/build/outputs/bundle/release -name '*.aab' -type f -print -quit)"
+          test -n "$AAB"
+          python3 tools/check_native_libraries.py "$AAB"
+
+      - name: Disponibilizar APK de teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: BRPRO-RC11.6-APK-TESTE
+          path: ${{ runner.temp }}/brpro-rc11-6-apks/*.apk
+          if-no-files-found: error
+
+      - name: Disponibilizar AAB assinado
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BRPRO-RC11.6-AAB-GOOGLE-PLAY
+          path: ${{ steps.source.outputs.dir }}/player/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+      - name: Salvar logs para diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BRPRO-RC11.6-LOGS
+          path: |
+            ${{ runner.temp }}/brpro-rc11-6-arm64.log
+            ${{ runner.temp }}/brpro-rc11-6-size.txt
+          if-no-files-found: ignore
