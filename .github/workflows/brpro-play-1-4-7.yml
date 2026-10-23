@@ -42,8 +42,11 @@ jobs:
           PROJECT="$(find "$RUNNER_TEMP/brpro-147-src" -maxdepth 3 -type f -name settings.gradle.kts -print -quit)"
           test -n "$PROJECT"
           DIR="$(dirname "$PROJECT")"
-          grep -q '?: 17' "$DIR/player/build.gradle.kts"
-          grep -q '?: "1.4.7"' "$DIR/player/build.gradle.kts"
+          # O ZIP RC11.6 usa JavaVersion.VERSION_17 e a versao padrao 1.1.6.
+          # A versao 1.4.7 e aplicada explicitamente nos comandos Gradle abaixo.
+          grep -q 'JavaVersion.VERSION_17' "$DIR/player/build.gradle.kts"
+          grep -q 'versionName = brproVersionName' "$DIR/player/build.gradle.kts"
+          grep -q 'versionCode = brproVersionCode' "$DIR/player/build.gradle.kts"
           test -f "$DIR/player/src/main/res/xml/file_paths.xml"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
@@ -81,7 +84,7 @@ jobs:
         working-directory: ${{ steps.source.outputs.dir }}
         run: |
           set -euo pipefail
-          gradle --no-daemon :player:clean :player:assembleRelease -PbrproTargetAbi=armeabi-v7a --console=plain
+          gradle --no-daemon :player:clean :player:assembleRelease -PbrproVersionCode=17 -PbrproVersionName=1.4.7 -PbrproTargetAbi=armeabi-v7a --console=plain
           mkdir -p "$RUNNER_TEMP/brpro-147-output"
           cp player/build/outputs/apk/release/*.apk "$RUNNER_TEMP/brpro-147-output/BRPRO-1.4.7-ARM32-ASSINADO.apk"
 
@@ -90,7 +93,7 @@ jobs:
         working-directory: ${{ steps.source.outputs.dir }}
         run: |
           set -euo pipefail
-          gradle --no-daemon :player:clean :player:assembleRelease -PbrproTargetAbi=arm64-v8a --console=plain
+          gradle --no-daemon :player:clean :player:assembleRelease -PbrproVersionCode=17 -PbrproVersionName=1.4.7 -PbrproTargetAbi=arm64-v8a --console=plain
           cp player/build/outputs/apk/release/*.apk "$RUNNER_TEMP/brpro-147-output/BRPRO-1.4.7-ARM64-ASSINADO.apk"
 
       - name: Compilar APK assinado x86_64 (emuladores compatíveis)
@@ -98,7 +101,7 @@ jobs:
         working-directory: ${{ steps.source.outputs.dir }}
         run: |
           set -euo pipefail
-          gradle --no-daemon :player:clean :player:assembleRelease -PbrproTargetAbi=x86_64 --console=plain
+          gradle --no-daemon :player:clean :player:assembleRelease -PbrproVersionCode=17 -PbrproVersionName=1.4.7 -PbrproTargetAbi=x86_64 --console=plain
           cp player/build/outputs/apk/release/*.apk "$RUNNER_TEMP/brpro-147-output/BRPRO-1.4.7-X86_64-EMULADOR-ASSINADO.apk"
 
       - name: Compilar AAB assinado para Google Play
@@ -106,7 +109,7 @@ jobs:
         working-directory: ${{ steps.source.outputs.dir }}
         run: |
           set -euo pipefail
-          gradle --no-daemon :player:clean :player:bundleRelease --console=plain --stacktrace
+          gradle --no-daemon :player:clean :player:bundleRelease -PbrproVersionCode=17 -PbrproVersionName=1.4.7 --console=plain --stacktrace
           AAB="$(find player/build/outputs/bundle/release -name '*.aab' -type f -print -quit)"
           test -n "$AAB"
           cp "$AAB" "$RUNNER_TEMP/brpro-147-output/BRPRO-1.4.7-GOOGLE-PLAY-ASSINADO.aab"
@@ -124,4 +127,3 @@ jobs:
           path: ${{ runner.temp }}/brpro-147-output/*
           if-no-files-found: error
           retention-days: 30
-          
