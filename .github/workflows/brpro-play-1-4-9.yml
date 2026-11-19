@@ -1,0 +1,148 @@
+name: BR PRO Play 1.4.9 - APK 32/64 bits + AAB assinado
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Gerar instaladores e AAB 1.4.9
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      KEYSTORE_BASE64: ${{ secrets.BRPRO_UPLOAD_KEYSTORE_B64 }}
+      BRPRO_STORE_PASSWORD: ${{ secrets.BRPRO_UPLOAD_STORE_PASSWORD }}
+      BRPRO_KEY_ALIAS: ${{ secrets.BRPRO_UPLOAD_KEY_ALIAS }}
+      BRPRO_KEY_PASSWORD: ${{ secrets.BRPRO_UPLOAD_KEY_PASSWORD }}
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Localizar e validar ZIP do projeto
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/BRPRO_ANDROID_1.4.9_TESTE_02.zip"
+          test -f "$ZIP" || { echo 'ERRO: o ZIP 1.4.9 não está na raiz do repositório.'; exit 1; }
+          echo "ZIP selecionado: $(basename "$ZIP")"
+          unzip -tq "$ZIP"
+          mkdir -p "$RUNNER_TEMP/brpro-149-src"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/brpro-149-src"
+          PROJECT="$(find "$RUNNER_TEMP/brpro-149-src" -maxdepth 4 -type f -name settings.gradle.kts -print -quit)"
+          test -n "$PROJECT" || { echo 'ERRO: settings.gradle.kts ausente no ZIP'; exit 1; }
+          DIR="$(dirname "$PROJECT")"
+          test -f "$DIR/player/build.gradle.kts"
+          grep -q 'JavaVersion.VERSION_17' "$DIR/player/build.gradle.kts"
+          grep -q 'versionName = brproVersionName' "$DIR/player/build.gradle.kts"
+          grep -q 'versionCode = brproVersionCode' "$DIR/player/build.gradle.kts"
+          grep -q 'minSdk = 24' "$DIR/player/build.gradle.kts"
+          test -f "$DIR/player/src/main/res/xml/file_paths.xml"
+          test -f "$DIR/tools/check_native_libraries.py"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Verificações estáticas do código
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: python3 tests/check_149_static.py
+
+      - name: Validar secrets e preparar assinatura
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${BRPRO_STORE_PASSWORD:-}" ] || [ -z "${BRPRO_KEY_ALIAS:-}" ] || [ -z "${BRPRO_KEY_PASSWORD:-}" ]; then
+            echo 'ERRO: faltam um ou mais secrets BRPRO_UPLOAD_*.'
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/brpro-upload.jks"
+          chmod 600 "$RUNNER_TEMP/brpro-upload.jks"
+          echo "BRPRO_KEYSTORE_PATH=$RUNNER_TEMP/brpro-upload.jks" >> "$GITHUB_ENV"
+
+      - name: Preparar Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Configurar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Preparar pasta de saída
+        shell: bash
+        run: mkdir -p "$RUNNER_TEMP/brpro-149-output"
+
+      - name: Compilar APK assinado ARM 32 bits
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :player:clean :player:assembleRelease -PbrproVersionCode=19 -PbrproVersionName=1.4.9 -PbrproTargetAbi=armeabi-v7a --console=plain
+          APK="$(find player/build/outputs/apk/release -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/brpro-149-output/BRPRO-1.4.9-ARM32-ASSINADO.apk"
+
+      - name: Compilar APK assinado ARM 64 bits
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :player:clean :player:assembleRelease -PbrproVersionCode=19 -PbrproVersionName=1.4.9 -PbrproTargetAbi=arm64-v8a --console=plain
+          APK="$(find player/build/outputs/apk/release -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/brpro-149-output/BRPRO-1.4.9-ARM64-ASSINADO.apk"
+
+      - name: Compilar APK assinado x86_64 para emulador
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :player:clean :player:assembleRelease -PbrproVersionCode=19 -PbrproVersionName=1.4.9 -PbrproTargetAbi=x86_64 --console=plain
+          APK="$(find player/build/outputs/apk/release -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/brpro-149-output/BRPRO-1.4.9-X86_64-EMULADOR-ASSINADO.apk"
+
+      - name: Compilar AAB assinado para Google Play
+        shell: bash
+        working-directory: ${{ steps.source.outputs.dir }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :player:clean :player:bundleRelease -PbrproVersionCode=19 -PbrproVersionName=1.4.9 --console=plain --stacktrace
+          AAB="$(find player/build/outputs/bundle/release -name '*.aab' -type f -print -quit)"
+          test -n "$AAB"
+          cp "$AAB" "$RUNNER_TEMP/brpro-149-output/BRPRO-1.4.9-GOOGLE-PLAY-ASSINADO.aab"
+          jarsigner -verify "$RUNNER_TEMP/brpro-149-output/BRPRO-1.4.9-GOOGLE-PLAY-ASSINADO.aab"
+          python3 tools/check_native_libraries.py "$RUNNER_TEMP/brpro-149-output/BRPRO-1.4.9-GOOGLE-PLAY-ASSINADO.aab"
+
+      - name: Conferir os quatro arquivos e compactar em um único artefato
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/brpro-149-output"
+          test -f BRPRO-1.4.9-ARM32-ASSINADO.apk
+          test -f BRPRO-1.4.9-ARM64-ASSINADO.apk
+          test -f BRPRO-1.4.9-X86_64-EMULADOR-ASSINADO.apk
+          test -f BRPRO-1.4.9-GOOGLE-PLAY-ASSINADO.aab
+          sha256sum *.apk *.aab > SHA256SUMS.txt
+          zip -q -9 "$RUNNER_TEMP/BRPRO-1.4.9-ARQUIVOS-ASSINADOS.zip" *.apk *.aab SHA256SUMS.txt
+
+      - name: Disponibilizar pacote final (retenção de 7 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BRPRO-1.4.9-APKS-AAB-ASSINADOS
+          path: ${{ runner.temp }}/BRPRO-1.4.9-ARQUIVOS-ASSINADOS.zip
+          if-no-files-found: error
+          retention-days: 7
