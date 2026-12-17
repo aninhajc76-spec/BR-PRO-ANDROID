@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Compartilhamento temporario apenas de arquivos privados do proprio BR PRO. -->
+    <cache-path name="temporary_cache" path="exports/" />
+    <files-path name="temporary_files" path="exports/" />
+</paths>

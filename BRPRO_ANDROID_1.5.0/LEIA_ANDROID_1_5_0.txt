@@ -1,0 +1,76 @@
+BR PRO ANDROID 1.5.0 (versionCode 20) - RODADA DE TESTE
+Paridade com o Samsung final aprovado. Nao declarar resolvido antes do
+teste no aparelho/emulador com videos narrados (demo e login real).
+
+COMO GERAR O APK ASSINADO (padrao que ja funciona no repositorio)
+1. Suba BRPRO_ANDROID_1.5.0_TESTE_01.zip na raiz do repositorio
+   BR-PRO-ANDROID (conta aninhajc76-spec).
+2. Suba .github/workflows/brpro-play-1-5-0.yml (ja vai dentro do ZIP;
+   no repositorio ele fica em .github/workflows/).
+3. GitHub > Actions > "BR PRO Play 1.5.0" > Run workflow.
+4. Artefato: BRPRO-1.5.0-APKS-AAB-ASSINADOS (APK ARM32, ARM64, x86_64
+   emulador, AAB Google Play e SHA256SUMS.txt, retencao de 7 dias).
+Assinatura somente pelos secrets BRPRO_UPLOAD_* ja existentes.
+Nunca incluir keystore, senha ou base64 no ZIP/repositorio.
+
+O QUE MUDOU (so o que faltava/divergia; o que funcionava ficou)
+- Previa Ao Vivo COM som; segundo OK amplia a MESMA reproducao, sem
+  recarregar (player da previa promovido para tela cheia).
+- Login salvo manual: campos preenchidos, usuario visivel, senha oculta,
+  cliente aperta Entrar; tela animada "Entrando no catalogo...".
+  Demo nunca fica salvo nem volta preenchido.
+- Hero com capas de destaque trocando a cada 6s (titulo acompanha,
+  pausa com foco no hero); fundo limpo e sofisticado igual ao Samsung,
+  logo limpa sem quadrado/simbolo de TV; textos sem duplicacao.
+- Vencimento fixo embaixo do menu nas duas contas (demo e real), data
+  certinha da lista no login real, aviso amarelo faltando 3 dias ou
+  menos, no dia e vencido.
+- EPG em lista embaixo da previa (passou/agora em destaque/proximos).
+- Lista de canais em tela cheia sem sair do player (troca resolve URL
+  nova com token/formato atuais).
+- Seek segurando seta/REW/FF: anda 10s por repeticao, soltar confirma
+  e ja reproduz; se o keyup se perder, confirma sozinho e para.
+- OK nao pausa sozinho (foco inicial no Pausar, clique fantasma do OK
+  que abriu o player ignorado). Contador real do filme com relogio
+  auto-recuperavel se o aparelho devolver tempo parado.
+- Proximo episodio: cartao faltando ~60s com contagem e avanco
+  automatico ao terminar. Continuar com pergunta (temporada/episodio/
+  posicao).
+- Configuracoes > Reproducao: Automatico/TS/MPEG/m3u8 mandando na
+  previa e na tela cheia. Idioma BR/EN no login e na home, PT/EN/ES em
+  Configuracoes; sem idioma salvo segue o aparelho (ingles fora PT/ES).
+- Manutencao do painel: health/login/catalogo com maintenance=true
+  (HTTP 503) mostram tela com mascote, mensagem do painel, botao
+  Tentar novamente e liberacao sozinha quando voltar (confere a cada
+  30s). Demo local nao e afetado.
+- Catalogo paginado no painel (page/per_page, 1000 por pagina) com
+  progresso; painel antigo sem paginacao continua aceito. Episodios de
+  series nunca paginados/cortados.
+
+DESEMPENHO / ABERTURA
+- Com catalogo guardado da mesma conta, a home abre na hora apos o
+  login e a atualizacao do catalogo roda em segundo plano.
+- Catalogo em paginas menores: menos memoria e progresso visivel na
+  tela "Entrando no catalogo..." (animada, so enquanto carrega).
+- Splash mais curta, sem segurar a abertura; fundo sem foto pesada;
+  codigo morto de ativacao/DNS e dependencia ZXing removidos.
+
+SEGURANCA (bateria local, sem atacar producao)
+- Sem keystore/segredo no pacote; sem log de credencial/token; token
+  de sessao nao e mais gravado em texto puro no banco local; login
+  salvo continua cifrado com AndroidKeyStore (AES/GCM); backup
+  desligado; exported so o launcher, sem deep link; permissao minima
+  (so INTERNET); painel somente HTTPS no codigo.
+- usesCleartextTraffic continua ligado porque as DNS de conteudo
+  entregam stream/capa em http (igual aos outros apps); login e
+  catalogo do painel vao sempre por HTTPS.
+
+TESTES NESTE AMBIENTE
+- python3 tests/check_150_parity_static.py (43 gates)
+- python3 tests/check_149_static.py (regressao da rodada anterior)
+- python3 -m unittest tests.test_parity_logic (6 casos, espelho)
+- Unitarios Kotlin em player/src/test (rodam no workflow:
+  :player:testDebugUnitTest)
+Sem Java/Android SDK neste ambiente: compilacao e assinatura acontecem
+no GitHub Actions. So o aparelho/emulador confirma som da previa,
+promocao sem recarregar, formatos, foco fisico e desempenho real.

@@ -1,0 +1,19 @@
+ASSINATURA DO AAB SEM EXPOR SENHAS
+
+Prepare no seu computador ou ambiente seguro um keystore de upload. Não compartilhe a chave com terceiros e guarde cópia.
+
+Com Java instalado, EXEMPLO (substitua as informações que desejar):
+keytool -genkeypair -v -keystore brpro-upload.jks -alias brpro-upload -keyalg RSA -keysize 3072 -validity 10000
+
+Depois converta o arquivo inteiro para Base64 localmente e coloque o valor como GitHub Secret (NÃO em arquivo público):
+BRPRO_UPLOAD_KEYSTORE_B64
+BRPRO_UPLOAD_STORE_PASSWORD
+BRPRO_UPLOAD_KEY_ALIAS
+BRPRO_UPLOAD_KEY_PASSWORD
+
+GitHub: Settings > Secrets and variables > Actions > New repository secret.
+
+Ao executar o workflow, o AAB de lançamento assinado é gerado em Artifacts.
+Para uma conta Play Console nova, habilite o Play App Signing, usando o keystore como chave de upload.
+Mantenha os quatro secrets protegidos, pois a perda da chave pode impedir atualizações até solicitar troca da upload key.
+NUNCA inclua o arquivo .jks, as senhas ou base64 dentro do ZIP do projeto ou do GitHub.

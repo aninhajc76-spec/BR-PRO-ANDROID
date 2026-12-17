@@ -1,0 +1,815 @@
+package com.viraplay.player
+
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.viraplay.shared.ContentType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Same player/catalog UIs as Vplayo 3.3.22, but only BR PRO cPanel login.
+ * No partner, device code, admin, Vplayo Worker, Cloudflare or Supabase.
+ */
+enum class MainSection(val label: String) {
+    HOME("Início"), LIVE("Ao vivo"), MOVIES("Filmes"), SERIES("Séries"), FAVORITES("Favoritos")
+}
+
+private sealed interface BrProOverlay {
+    data class Player(
+        val item: CatalogItem,
+        val startPosition: Long,
+        /** Player da previa promovido: mesma reproducao, sem recarregar. */
+        val promotedPlayer: androidx.media3.exoplayer.ExoPlayer? = null
+    ) : BrProOverlay
+    data class Series(val item: CatalogItem) : BrProOverlay
+    data object Settings : BrProOverlay
+}
+
+@Composable
+fun BrProApp() {
+    val context = LocalContext.current
+    // Some AOSP / TV emulators report "normal" instead of TV in uiMode.
+    // Never assume every emulator is a TV: use reliable device signals and
+    // allow the user to choose their layout for unusual emulators/TV boxes.
+    val configuration = LocalConfiguration.current
+    val layoutStore = remember(context) { BrProLayoutPreferences(context) }
+    var layoutChoice by remember { mutableStateOf(layoutStore.mode) }
+    val isTv = when (layoutChoice) {
+        BrProLayoutMode.TV -> true
+        BrProLayoutMode.MOBILE -> false
+        BrProLayoutMode.AUTO -> detectBrProTv(context, configuration)
+    }
+    fun updateLayout(choice: BrProLayoutMode) {
+        layoutStore.mode = choice
+        layoutChoice = choice
+    }
+    val db = remember { CatalogDb(context) }
+    val repository = remember { ContentRepository(context, db) }
+    val loginStore = remember { BrProLoginStore(context) }
+    val uiStore = remember { UiStateStore(context) }
+    val prefs = remember { PlaybackPreferences(context).also { it.parentalEnabled = true } }
+    val scope = rememberCoroutineScope()
+
+    var section by remember { mutableStateOf(if (isTv) MainSection.HOME else runCatching { MainSection.valueOf(uiStore.section()) }.getOrDefault(MainSection.HOME)) }
+    var session by remember { mutableStateOf<BrProPanel.Session?>(null) }
+    var demoMode by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(true) }
+    var busyMessage by remember { mutableStateOf("Conectando ao painel BR PRO...") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var catalogVersion by remember { mutableIntStateOf(0) }
+    var playbackVersion by remember { mutableIntStateOf(0) }
+    var overlay by remember { mutableStateOf<BrProOverlay?>(null) }
+    var activeSeries by remember { mutableStateOf<CatalogItem?>(null) }
+    var protectionRevision by remember { mutableIntStateOf(0) }
+    var resumeItem by remember { mutableStateOf<CatalogItem?>(null) }
+    var playerError by remember { mutableStateOf<String?>(null) }
+    var protectedItem by remember { mutableStateOf<CatalogItem?>(null) }
+    // The pending navigation runs only after a valid PIN. Nothing is selected beforehand.
+    var protectedCategoryAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    var adultUnlocked by remember { mutableStateOf(false) }
+    // Keep inputs in the parent: the busy screen may replace the login screen.
+    var loginUsername by remember { mutableStateOf("") }
+    var loginPassword by remember { mutableStateOf("") }
+    var maintenanceMessage by remember { mutableStateOf<String?>(null) }
+    var catalogRefreshing by remember { mutableStateOf(false) }
+    // Idioma: salvo neste aparelho ou o do aparelho (ingles fora de PT/ES).
+    remember { AppLanguage.init(prefs.appLanguage); true }
+
+    suspend fun refreshCatalog(force: Boolean = false) {
+        val active = session ?: return
+        if (demoMode || active.token == "BRPRO_LOCAL_DEMO") {
+            catalogVersion++
+            error = null
+            return
+        }
+        try {
+            busyMessage = "Organizando seus canais, filmes e séries..."
+            val old = withContext(Dispatchers.IO) { db.hasCatalog() }
+            val marker = withContext(Dispatchers.IO) { db.getMeta("playlist_url") }
+            val lastSync = withContext(Dispatchers.IO) { db.getMetaLong("last_sync") }
+            // An authenticated session may have a new token each launch. The catalogue
+            // belongs to this account, not to a token. Playback URLs are refreshed
+            // from the new session before videos are opened.
+            if (force || !old || marker != BrProPanel.CATALOG_MARKER ||
+                System.currentTimeMillis() - lastSync > 12L * 60L * 60L * 1000L) {
+                // Catalogo paginado fora da thread da tela, com progresso.
+                catalogRefreshing = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        repository.syncCatalog(BrProPanel.CATALOG_MARKER) { progress ->
+                            busyMessage = progress
+                        }
+                    }
+                } finally { catalogRefreshing = false }
+            }
+            catalogVersion++
+            error = null
+        } catch (e: BrProMaintenanceException) {
+            maintenanceMessage = e.message
+        } catch (e: Exception) {
+            error = "Catálogo: ${e.message.orEmpty().take(100)}"
+        }
+    }
+
+    suspend fun enterLocalDemo() {
+        busy = true
+        busyMessage = tr("Entrando no catálogo...", "Loading catalog...", "Cargando catálogo...")
+        error = null
+        try {
+            withContext(Dispatchers.IO) {
+                db.clearBrProAccountData()
+                val generation = db.newGeneration()
+                val liveCategory = "demo-live"
+                val movieCategory = "demo-movies"
+                val seriesCategory = "demo-series"
+                db.putCategory(generation, ContentType.LIVE, liveCategory, "Canais de demonstração", 0)
+                db.putCategory(generation, ContentType.MOVIE, movieCategory, "Filmes de demonstração", 0)
+                db.putCategory(generation, ContentType.SERIES, seriesCategory, "Séries de demonstração", 0)
+                val neutralNames = listOf("Demonstração 01", "Demonstração 02", "Demonstração 03", "Demonstração 04")
+                neutralNames.forEachIndexed { index, title ->
+                    db.putItem(generation, CatalogSeed(
+                        itemKey = "demo-live-$index", sourceId = "demo-$index", name = "Canal ${"%02d".format(index + 1)}",
+                        url = null, image = null, backdrop = null, categoryId = liveCategory,
+                        categoryName = "Canais de demonstração", type = ContentType.LIVE, sortIndex = index
+                    ))
+                    db.putItem(generation, CatalogSeed(
+                        itemKey = "demo-movie-$index", sourceId = "demo-movie-$index", name = title,
+                        url = null, image = null, backdrop = null, categoryId = movieCategory,
+                        categoryName = "Filmes de demonstração", type = ContentType.MOVIE,
+                        plot = "Conteúdo de demonstração local.", containerExtension = "mp4", sortIndex = index
+                    ))
+                }
+                repeat(2) { index ->
+                    val seriesId = "demo-series-$index"
+                    val seriesKey = "demo-series-key-$index"
+                    db.putItem(generation, CatalogSeed(
+                        itemKey = seriesId, sourceId = seriesId, name = "Série ${"%02d".format(index + 1)}",
+                        url = null, image = null, backdrop = null, categoryId = seriesCategory,
+                        categoryName = "Séries de demonstração", type = ContentType.SERIES,
+                        seriesId = seriesId, seriesKey = seriesKey, sortIndex = index
+                    ))
+                    repeat(2) { ep ->
+                        db.putItem(generation, CatalogSeed(
+                            itemKey = "$seriesId-ep-$ep", sourceId = "$seriesId-ep-$ep",
+                            name = "Episódio ${ep + 1}", url = null, image = null, backdrop = null,
+                            categoryId = seriesCategory, categoryName = "Séries de demonstração",
+                            type = ContentType.EPISODE, seriesId = seriesId, seriesKey = seriesKey,
+                            season = 1, episode = ep + 1, containerExtension = "mp4", sortIndex = ep
+                        ))
+                    }
+                }
+                db.completeGeneration(generation, "brpro-demo://local", "DEMO", "Demonstração local")
+            }
+            demoMode = true
+            val demoSession = BrProPanel.Session("BRPRO_LOCAL_DEMO", 1, "DEMO", org.json.JSONObject())
+            BrProRuntime.session = demoSession
+            session = demoSession
+            loginPassword = ""
+            section = MainSection.HOME
+            catalogVersion++
+            playbackVersion++
+        } catch (e: Exception) {
+            session = null
+            demoMode = false
+            error = "Não foi possível abrir a demonstração local. Tente novamente."
+        } finally { busy = false }
+    }
+
+    suspend fun signIn(username: String, password: String) {
+        if (isDemoCredential(username, password)) {
+            // Demo nunca fica salvo nem volta preenchido.
+            enterLocalDemo()
+            return
+        }
+        demoMode = false
+        busy = true
+        busyMessage = tr("Entrando no catálogo...", "Loading catalog...", "Cargando catálogo...")
+        error = null
+        try {
+            val newSession = withContext(Dispatchers.IO) { BrProPanel.signIn(username, password) }
+            val accountChanged = withContext(Dispatchers.IO) {
+                val last = db.getMeta("brpro_account_name")
+                val changed = last != null && last != username
+                if (changed) db.clearBrProAccountData()
+                db.putMeta("brpro_account_name", username)
+                changed
+            }
+            BrProRuntime.session = newSession
+            loginStore.save(username, password)
+            session = newSession
+            // Desempenho de abertura: com catalogo guardado desta conta, a
+            // home abre na hora e a atualizacao roda em segundo plano.
+            val hasCatalog = !accountChanged && withContext(Dispatchers.IO) {
+                db.hasCatalog() && db.getMeta("playlist_url") == BrProPanel.CATALOG_MARKER
+            }
+            if (hasCatalog) {
+                busy = false
+                catalogVersion++
+                scope.launch { refreshCatalog() }
+            } else {
+                refreshCatalog()
+            }
+        } catch (e: BrProMaintenanceException) {
+            session = null
+            BrProRuntime.session = null
+            maintenanceMessage = e.message
+        } catch (e: Exception) {
+            session = null
+            BrProRuntime.session = null
+            error = (e.message ?: "Falha de conexão").take(140)
+        } finally { busy = false }
+    }
+
+    fun openItem(item: CatalogItem) {
+        // Store-distributed builds do not expose explicit adult content, even with a PIN.
+        if (BuildConfig.PLAY_STORE_BUILD && isAdultContent(item)) return
+        if (prefs.parentalEnabled && isAdultContent(item) && !adultUnlocked) {
+            protectedItem = item
+            pinInput = ""
+            pinError = null
+            return
+        }
+        if (item.type == ContentType.SERIES) { activeSeries = item; overlay = BrProOverlay.Series(item); return }
+        // Segundo OK no canal da previa: promove a MESMA reproducao (com
+        // som) para tela cheia, sem resolver URL nem recarregar.
+        if (item.type == ContentType.LIVE) {
+            LivePreviewSession.promote(item.itemKey)?.let { (promoted, promotedUrl) ->
+                playerError = null
+                val ready = item.copy(
+                    url = promotedUrl.ifBlank { item.url },
+                    sourceId = if (demoMode) "local-demo" else item.sourceId
+                )
+                overlay = BrProOverlay.Player(ready, 0L, promoted)
+                return
+            }
+        }
+        if (demoMode) {
+            playerError = null
+            val localVideo = "android.resource://${context.packageName}/${R.raw.nature_demo}"
+            overlay = BrProOverlay.Player(item.copy(url = localVideo, sourceId = "local-demo"), 0L)
+            return
+        }
+        if (item.sourceId == null) return
+        playerError = null
+        scope.launch {
+            try {
+                val active = session ?: kotlin.error("Sessão expirada. Entre novamente.")
+                val resolvedUrl = withContext(Dispatchers.IO) {
+                    BrProPanel.playbackUrl(active, item, prefs.liveFormat)
+                }
+                check(resolvedUrl.startsWith("http://") || resolvedUrl.startsWith("https://")) { "Link de vídeo inválido." }
+                val ready = item.copy(url = resolvedUrl)
+                val (position, duration) = if (item.type == ContentType.LIVE) 0L to 0L
+                    else withContext(Dispatchers.IO) { db.progress(item.itemKey) }
+                if (position > 30_000L && (duration <= 0L || position < (duration * .95).toLong())) {
+                    resumeItem = ready.copy(progressMs = position, durationMs = duration)
+                } else overlay = BrProOverlay.Player(ready, 0)
+            } catch (e: Exception) { playerError = "Reprodução: ${e.message.orEmpty().take(90)}" }
+        }
+    }
+
+    fun openRestrictedCategory(action: () -> Unit) {
+        if (BuildConfig.PLAY_STORE_BUILD) return
+        if (!prefs.parentalEnabled) { action(); return }
+        protectedCategoryAction = action
+        pinInput = ""
+        pinError = null
+    }
+
+    LaunchedEffect(Unit) {
+        // Login salvo MANUAL (Samsung final): campos preenchidos, usuario
+        // visivel e senha oculta; quem aperta Entrar e o cliente.
+        val saved = withContext(Dispatchers.IO) { loginStore.credentials() }
+        if (saved != null && isDemoCredential(saved.first, saved.second)) {
+            // Registro demo antigo: limpa, demo nunca volta preenchido.
+            withContext(Dispatchers.IO) { loginStore.clear() }
+        } else if (saved != null) {
+            loginUsername = saved.first
+            loginPassword = saved.second
+        }
+        busy = false
+        // Manutencao do painel em segundo plano, sem travar a abertura.
+        scope.launch(Dispatchers.IO) {
+            runCatching { BrProPanel.maintenanceState() }.getOrNull()?.let { (on, message) ->
+                if (on) maintenanceMessage = message
+            }
+        }
+    }
+
+    // Com a tela de manutencao aberta, confere de tempos em tempos e
+    // libera sozinho quando o painel voltar.
+    LaunchedEffect(maintenanceMessage != null) {
+        while (maintenanceMessage != null) {
+            kotlinx.coroutines.delay(30_000)
+            val state = withContext(Dispatchers.IO) {
+                runCatching { BrProPanel.maintenanceState() }.getOrNull()
+            }
+            if (state != null && !state.first) maintenanceMessage = null
+            else if (state != null && state.second.isNotBlank()) maintenanceMessage = state.second
+        }
+    }
+
+    // A settings change increments this revision so catalog filters are recomposed.
+    val parentalVisible = remember(protectionRevision, adultUnlocked) { adultUnlocked || !prefs.parentalEnabled }
+
+    MaterialTheme(colorScheme = VPlayoColors) {
+        Box(Modifier.fillMaxSize().background(VpBg)) {
+            when {
+                busy -> BrProBusy(busyMessage)
+                session == null -> BrProLogin(
+                    isTv, error, busy, loginUsername, loginPassword,
+                    onUsernameChange = { loginUsername = it },
+                    onPasswordChange = { loginPassword = it },
+                    layoutMode = layoutChoice,
+                    onLayoutModeChange = ::updateLayout,
+                    onLogin = { username, password ->
+                        // App-level coroutine lives through login/busy screen transitions.
+                        scope.launch { signIn(username, password) }
+                    }
+                )
+                session != null && !busy && runCatching { db.hasCatalog() }.getOrDefault(false) == false -> {
+                    BrProCatalogError(error ?: "Ainda não foi possível carregar o catálogo.",
+                        onRetry = { scope.launch { refreshCatalog(true) } },
+                        onLogout = {
+                            loginStore.clear(); session = null; demoMode = false; BrProRuntime.session = null; error = null
+                            scope.launch(Dispatchers.IO) { db.clearBrProAccountData() }
+                        })
+                }
+                overlay == null || !isTv -> {
+                    // Contagem real uma vez so, no topo da home.
+                    val counts = remember(catalogVersion) {
+                        runCatching {
+                            Triple(db.count(ContentType.LIVE), db.count(ContentType.MOVIE), db.count(ContentType.SERIES))
+                        }.getOrDefault(Triple(0, 0, 0))
+                    }
+                    val status = when {
+                        catalogRefreshing -> tr("Atualizando catálogo...", "Updating catalog...", "Actualizando catálogo...")
+                        counts.first + counts.second + counts.third > 0 ->
+                            "${counts.first} ${tr("canais", "channels", "canales")} • " +
+                                "${counts.second} ${tr("filmes", "movies", "películas")} • " +
+                                "${counts.third} ${tr("séries", "series", "series")}"
+                        else -> error ?: tr("Atualize o catálogo", "Refresh the catalog", "Actualiza el catálogo")
+                    }
+                    // Vencimento fixo nas duas contas (demo sem data avisa).
+                    val expiry = remember(session, demoMode, AppLanguage.code) {
+                        val epoch = session?.takeIf { !demoMode }
+                            ?.let { BrProPanel.info(it).expiresAtEpochSeconds }
+                        expiryInfo(epoch, System.currentTimeMillis(), AppLanguage.code)
+                    }
+                    if (isTv) TvShell(
+                        db, repository, section, catalogVersion, playbackVersion, status,
+                        expiry, parentalVisible,
+                        onRestrictedCategory = ::openRestrictedCategory,
+                        onSection = { section = it; uiStore.setSection(it.name) },
+                        onOpen = ::openItem, onSupport = { overlay = BrProOverlay.Settings },
+                        onSettings = { overlay = BrProOverlay.Settings },
+                        onRefresh = { scope.launch { refreshCatalog(true) } }, onChanged = { catalogVersion++ }
+                    ) else MobileShell(
+                        db, repository, section, catalogVersion + playbackVersion, status,
+                        expiry, parentalVisible,
+                        onRestrictedCategory = ::openRestrictedCategory,
+                        onSection = { section = it; uiStore.setSection(it.name) },
+                        onOpen = ::openItem, onSupport = { overlay = BrProOverlay.Settings },
+                        onSettings = { overlay = BrProOverlay.Settings },
+                        onRefresh = { scope.launch { refreshCatalog(true) } }, onChanged = { catalogVersion++ }
+                    )
+                }
+            }
+
+            // Keep the episode list COMPOSED while the player is on top. This preserves
+            // season choice and LazyColumn scroll position across episode playback.
+            activeSeries?.let { parent ->
+                if (overlay is BrProOverlay.Series || overlay is BrProOverlay.Player) {
+                    SeriesDetailScreen(
+                        parent, db, repository, isTv,
+                        onBack = { activeSeries = null; overlay = null },
+                        onPlay = ::openItem,
+                        onChanged = { playbackVersion++ }
+                    )
+                }
+            }
+
+            when (val current = overlay) {
+                is BrProOverlay.Player -> {
+                    val nextEpisode = if (current.item.type == ContentType.EPISODE) {
+                        activeSeries?.let { parent ->
+                            val order = runCatching { db.episodes(parent) }.getOrDefault(emptyList())
+                                .sortedWith(compareBy<CatalogItem>({ it.season ?: 1 }, { it.episode ?: 1 }))
+                            val index = order.indexOfFirst { it.itemKey == current.item.itemKey }
+                            if (index >= 0) order.getOrNull(index + 1) else null
+                        }
+                    } else null
+                    PlayerScreen(
+                        current.item, db, isTv, current.startPosition,
+                        promotedPlayer = current.promotedPlayer,
+                        onBack = {
+                            overlay = activeSeries?.let { BrProOverlay.Series(it) }
+                            playbackVersion++
+                        },
+                        nextEpisode = nextEpisode,
+                        onNextEpisode = ::openItem,
+                        onCatalogChanged = { catalogVersion++ }
+                    )
+                }
+                is BrProOverlay.Series -> Unit // detail is mounted above
+                BrProOverlay.Settings -> BrProSettings(
+                    db, isTv, status = tr("Servidor online", "Server online", "Servidor en línea"),
+                    layoutMode = layoutChoice,
+                    onLayoutModeChange = ::updateLayout,
+                    onClose = { overlay = null },
+                    onRefresh = { overlay = null; scope.launch { refreshCatalog(true) } },
+                    onProtectionChanged = { enabled ->
+                        if (!enabled) adultUnlocked = true
+                        else adultUnlocked = false
+                        protectionRevision++
+                        catalogVersion++
+                    },
+                    onAdultUnlocked = {
+                        adultUnlocked = true
+                        protectionRevision++
+                        catalogVersion++
+                    },
+                    onLogout = {
+                        loginStore.clear(); session = null; demoMode = false; BrProRuntime.session = null
+                        scope.launch(Dispatchers.IO) { db.clearBrProAccountData() }
+                        activeSeries = null
+                        overlay = null; error = null; catalogVersion++
+                    }
+                )
+                null -> Unit
+            }
+            resumeItem?.let { item ->
+                AlertDialog(onDismissRequest = { resumeItem = null },
+                    title = { Text(tr("Continuar assistindo?", "Continue watching?", "¿Seguir viendo?")) },
+                    text = {
+                        val where = if (item.type == ContentType.EPISODE) {
+                            "T${item.season ?: 1} E${item.episode ?: 1} • ${formatProgress(item.progressMs)}"
+                        } else formatProgress(item.progressMs)
+                        Text(
+                            tr(
+                                "Você parou em $where. Quer continuar de onde parou ou assistir do começo?",
+                                "You stopped at $where. Continue where you left off or watch from the start?",
+                                "Te detuviste en $where. ¿Seguir donde estabas o ver desde el principio?"
+                            )
+                        )
+                    },
+                    confirmButton = { TextButton(onClick = {
+                        resumeItem = null; overlay = BrProOverlay.Player(item, item.progressMs)
+                    }) { Text(tr("Continuar", "Continue", "Continuar")) } },
+                    dismissButton = { TextButton(onClick = {
+                        resumeItem = null; db.clearProgress(item.itemKey)
+                        overlay = BrProOverlay.Player(item, 0L)
+                    }) { Text(tr("Do início", "From the start", "Desde el principio")) } })
+            }
+            if (protectedItem != null || protectedCategoryAction != null) {
+                val targetItem = protectedItem
+                val targetAction = protectedCategoryAction
+                val configured = prefs.hasPin()
+                AlertDialog(onDismissRequest = {
+                    protectedItem = null; protectedCategoryAction = null; pinInput = "" 
+                },
+                    title = { Text("Categoria protegida") },
+                    text = { Column {
+                        Text(if (configured) "Informe o PIN parental para acessar esta categoria."
+                             else "Configure um PIN em Configurações antes de abrir esta categoria.")
+                        if (configured) OutlinedTextField(value = pinInput,
+                            onValueChange = { pinInput = it.filter(Char::isDigit).take(4); pinError = null },
+                            label = { Text("PIN de 4 números") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation())
+                        pinError?.let { Text(it, color = VpDanger) }
+                    } },
+                    confirmButton = { TextButton(onClick = {
+                        if (configured && prefs.verifyPin(pinInput)) {
+                            protectedItem = null; protectedCategoryAction = null; pinInput = ""
+                            adultUnlocked = true
+                            protectionRevision++; catalogVersion++
+                            if (targetItem != null) openItem(targetItem) else targetAction?.invoke()
+                        } else pinError = if (configured) "PIN incorreto." else "Crie o PIN em Configurações."
+                    }, enabled = configured) { Text("Desbloquear") } },
+                    dismissButton = { TextButton(onClick = {
+                        protectedItem = null; protectedCategoryAction = null; pinInput = ""
+                    }) { Text("Cancelar") } }
+                )
+            }
+            playerError?.let { message ->
+                AlertDialog(onDismissRequest = { playerError = null },
+                    title = { Text("Não foi possível reproduzir") }, text = { Text(message) },
+                    confirmButton = { TextButton(onClick = { playerError = null }) { Text("OK") } })
+            }
+            if (busy && session != null && runCatching { db.countAll() }.getOrDefault(0) == 0) BrProBusy(busyMessage)
+            maintenanceMessage?.takeIf { !demoMode }?.let { message ->
+                BrProMaintenance(message) {
+                    scope.launch {
+                        val state = withContext(Dispatchers.IO) {
+                            runCatching { BrProPanel.maintenanceState() }.getOrNull()
+                        }
+                        if (state != null && !state.first) maintenanceMessage = null
+                        else if (state != null && state.second.isNotBlank()) maintenanceMessage = state.second
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Carregamento animado aprovado no Samsung: logo limpa respirando e barra
+ * andando, so enquanto carrega de verdade (sem travar a tela).
+ */
+@Composable
+private fun BrProBusy(text: String) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "brpro_loading")
+    val pulse by transition.animateFloat(
+        initialValue = .94f,
+        targetValue = 1.04f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(900),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "brpro_loading_pulse"
+    )
+    Box(Modifier.fillMaxSize()) {
+        PremiumBackdrop(Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painterResource(R.drawable.brpro_logo_clean), "BR PRO",
+                Modifier.width(280.dp).height(150.dp)
+                    .graphicsLayer { scaleX = pulse; scaleY = pulse },
+                contentScale = ContentScale.Fit
+            )
+            Spacer(Modifier.height(26.dp))
+            LinearProgressIndicator(
+                color = VpCyan,
+                trackColor = VpBorder.copy(alpha = .45f),
+                modifier = Modifier.width(240.dp).height(4.dp)
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Tela de manutencao do painel: bonita, com tentar novamente e liberacao sozinha. */
+@Composable
+private fun BrProMaintenance(message: String, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        PremiumBackdrop(Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painterResource(R.drawable.brpro_mascote), null,
+                Modifier.height(190.dp), contentScale = ContentScale.Fit
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("BR PRO", color = VpCyan, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                tr("Estamos em manutenção", "Under maintenance", "Estamos en mantenimiento"),
+                color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(message, color = VpMuted, fontSize = 14.sp)
+            Spacer(Modifier.height(22.dp))
+            Button(onClick = onRetry, modifier = Modifier.height(52.dp).widthIn(min = 220.dp)) {
+                Text(tr("Tentar novamente", "Try again", "Intentar de nuevo"))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                tr(
+                    "Assim que voltar, o aplicativo libera sozinho.",
+                    "As soon as it is back, the app will unlock automatically.",
+                    "En cuanto vuelva, la aplicación se libera sola."
+                ),
+                color = VpMuted, fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrProLogin(
+    isTv: Boolean,
+    error: String?,
+    busy: Boolean,
+    username: String,
+    password: String,
+    onUsernameChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    layoutMode: BrProLayoutMode,
+    onLayoutModeChange: (BrProLayoutMode) -> Unit,
+    onLogin: (String, String) -> Unit
+) {
+    // If a phone-like emulator is forced to TV mode in portrait, keep the
+    // login usable so users can change the mode or rotate the emulator.
+    val wideTvLogin = isTv && LocalConfiguration.current.screenWidthDp >= 800
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        PremiumBackdrop(Modifier.fillMaxSize())
+        LanguageToggle(Modifier.align(Alignment.TopEnd).padding(18.dp))
+        Card(Modifier.fillMaxWidth(if (wideTvLogin) .55f else .96f).widthIn(max = 540.dp).padding(14.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = VpPanel)) {
+            Column(Modifier.fillMaxWidth().padding(if (wideTvLogin) 32.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(R.drawable.brpro_logo_clean), "BR PRO", Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Fit)
+                BrProLayoutPicker(layoutMode, onLayoutModeChange)
+                Spacer(Modifier.height(8.dp))
+                Text(tr("Entre com seu usuário e senha", "Sign in with your username and password", "Entra con tu usuario y contraseña"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(value = username, onValueChange = onUsernameChange, singleLine = true,
+                    label = { Text(tr("Usuário", "Username", "Usuario")) }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = password, onValueChange = onPasswordChange, singleLine = true,
+                    label = { Text(tr("Senha", "Password", "Contraseña")) }, visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth())
+                error?.let { Spacer(Modifier.height(10.dp)); Text(it, color = VpDanger) }
+                Spacer(Modifier.height(18.dp))
+                Button(onClick = { onLogin(username.trim(), password) },
+                    enabled = !busy && username.isNotBlank() && password.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Entrar", "Sign in", "Entrar")) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrProSettings(
+    db: CatalogDb,
+    isTv: Boolean,
+    status: String,
+    layoutMode: BrProLayoutMode,
+    onLayoutModeChange: (BrProLayoutMode) -> Unit,
+    onClose: () -> Unit,
+    onRefresh: () -> Unit,
+    onProtectionChanged: (Boolean) -> Unit,
+    onAdultUnlocked: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { PlaybackPreferences(context).also { it.parentalEnabled = true } }
+    var grouped by remember { mutableStateOf(prefs.groupChannels) }
+    var qualityAuto by remember { mutableStateOf(prefs.autoQuality) }
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
+    var liveFormat by remember { mutableStateOf(prefs.liveFormat) }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("BR PRO — " + tr("Configurações", "Settings", "Configuración")) },
+        text = {
+            Column(
+                Modifier.heightIn(max = if (isTv) 600.dp else 520.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Servidor uma vez so, limpo, igual ao Samsung final.
+                Text(status, color = VpMuted)
+                BrProLayoutPicker(layoutMode, onLayoutModeChange)
+                HorizontalDivider()
+                Text(tr("Reprodução", "Playback", "Reproducción"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    tr(
+                        "Formato do Ao Vivo neste aparelho. Se os canais não abrirem, troque o formato.",
+                        "Live TV format on this device. If channels do not open, change the format.",
+                        "Formato de TV en vivo en este equipo. Si los canales no abren, cambia el formato."
+                    ),
+                    color = VpMuted, fontSize = 12.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        LiveFormat.AUTO to tr("Automático", "Automatic", "Automático"),
+                        LiveFormat.TS to "TS",
+                        LiveFormat.MPEG to "MPEG",
+                        LiveFormat.M3U8 to "m3u8"
+                    ).forEach { (format, label) ->
+                        FilterChip(
+                            selected = liveFormat == format,
+                            onClick = { liveFormat = format; prefs.liveFormat = format },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Text(tr("Idioma", "Language", "Idioma"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("pt" to "Português", "en" to "English", "es" to "Español").forEach { (code, label) ->
+                        FilterChip(
+                            selected = AppLanguage.code == code,
+                            onClick = { AppLanguage.set(code, prefs) },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Agrupar canais por nome", "Group channels by name", "Agrupar canales por nombre"), modifier = Modifier.weight(1f))
+                    Switch(checked = grouped, onCheckedChange = { grouped = it; prefs.groupChannels = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Qualidade automática", "Automatic quality", "Calidad automática"), modifier = Modifier.weight(1f))
+                    Switch(checked = qualityAuto, onCheckedChange = { qualityAuto = it; prefs.autoQuality = it })
+                }
+                HorizontalDivider()
+                Text(tr("Controle parental", "Parental control", "Control parental"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("O PIN é pedido ao abrir uma categoria protegida. Conteúdo restrito não aparece na tela inicial.", color = VpMuted, fontSize = 12.sp)
+                if (prefs.hasPin()) {
+                    OutlinedTextField(
+                        value = currentPin,
+                        onValueChange = { currentPin = it.filter(Char::isDigit).take(4) },
+                        label = { Text("PIN atual") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter(Char::isDigit).take(4) },
+                    label = { Text(if (prefs.hasPin()) "Novo PIN (4 números)" else "Criar PIN (4 números)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(onClick = {
+                    notice = when {
+                        newPin.length != 4 -> "O PIN deve ter 4 números."
+                        prefs.hasPin() && !prefs.verifyPin(currentPin) -> "PIN atual incorreto."
+                        prefs.setPin(newPin) -> {
+                            newPin = ""; currentPin = ""; prefs.parentalEnabled = true
+                            onProtectionChanged(true)
+                            "PIN parental atualizado."
+                        }
+                        else -> "Não foi possível salvar o PIN."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Salvar PIN parental") }
+                if (notice.isNotBlank()) Text(notice, color = VpMuted, fontSize = 12.sp)
+                HorizontalDivider()
+                OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Atualizar catálogo agora", "Refresh catalog now", "Actualizar catálogo ahora"))
+                }
+                OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Sair da conta", "Sign out", "Cerrar sesión"))
+                }
+                // Versao uma vez so + aviso de reprodutor neutro discreto.
+                Text(
+                    tr("Versão", "Version", "Versión") + " " + BuildConfig.VERSION_NAME,
+                    color = VpMuted, fontSize = 11.sp
+                )
+                Text(
+                    tr(
+                        "App apenas reprodutor de mídia neutro. Não fornecemos e nem hospedamos nenhum conteúdo.",
+                        "Neutral media player app only. We do not provide or host any content.",
+                        "Solo reproductor multimedia neutral. No proporcionamos ni alojamos contenido."
+                    ),
+                    color = VpMuted, fontSize = 10.sp
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("Fechar", "Close", "Cerrar")) } }
+    )
+
+}
+
+@Composable
+private fun BrProCatalogError(message: String, onRetry: () -> Unit, onLogout: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(VpBg).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        Image(painterResource(R.drawable.brpro_logo_clean), "BR PRO",
+            Modifier.width(240.dp).height(130.dp), contentScale = ContentScale.Fit)
+        Spacer(Modifier.height(16.dp))
+        Text("Não foi possível carregar o catálogo", color = Color.White,
+            fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(8.dp)); Text(message, color = VpMuted)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onRetry) { Text("Tentar novamente") }
+        TextButton(onClick = onLogout) { Text("Trocar usuário") }
+    }
+}

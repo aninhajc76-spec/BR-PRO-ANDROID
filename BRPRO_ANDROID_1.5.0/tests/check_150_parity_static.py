@@ -1,0 +1,108 @@
+"""BR PRO Android 1.5.0 - paridade Samsung final, desempenho e seguranca.
+
+Testes estaticos locais (sem rede, sem producao, sem credencial).
+Cada gate nomeia o comportamento que protege; nao prova reproducao no
+aparelho - isso so o APK no aparelho/emulador do Bruno confirma.
+"""
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+
+root = Path(__file__).resolve().parents[1]
+k = root / 'player/src/main/java/com/viraplay/player'
+shared = root / 'shared/src/main/java/com/viraplay/shared'
+read = lambda name: (k / name).read_text()
+app, tv, mobile, player = read('BrProApp.kt'), read('TvScreens.kt'), read('MobileScreens.kt'), read('PlayerScreen.kt')
+panel, preview, logic = read('BrProPanel.kt'), read('LivePreview.kt'), read('ParityLogic.kt')
+prefs, common = read('PlaybackPreferences.kt'), read('CommonComponents.kt')
+build = (root / 'player/build.gradle.kts').read_text()
+manifest = (root / 'player/src/main/AndroidManifest.xml').read_text()
+all_kt = '\n'.join(p.read_text() for p in list(k.glob('*.kt')) + list(shared.glob('*.kt')))
+
+gates = {
+    # identidade / versao / assinatura preservadas
+    'applicationId e endpoints preservados': 'applicationId = "com.brpro.android"' in build
+        and 'const val BASE = "https://brpro.pkdigital.shop"' in panel
+        and '/api/login.php' in panel and '/api/catalog.php' in panel,
+    'versao 1.5.0 vc20': '?: 20' in build and '?: "1.5.0"' in build,
+    'assinatura so por secrets do GitHub': all(x in build for x in
+        ('BRPRO_KEYSTORE_PATH', 'BRPRO_STORE_PASSWORD', 'BRPRO_KEY_ALIAS', 'BRPRO_KEY_PASSWORD')),
+    # login salvo manual + demo
+    'login salvo manual preenchido (sem entrar sozinho)':
+        'loginUsername = saved.first' in app and 'loginPassword = saved.second' in app
+        and 'signIn(saved.first' not in app,
+    'usuario visivel, senha oculta': 'PasswordVisualTransformation()' in app,
+    'tela Entrando no catalogo': 'Entrando no catálogo...' in app and 'BrProBusy' in app,
+    'demo nunca salvo': 'isDemoCredential' in app and 'loginStore.clear()' in app
+        and 'BRPRO_LOCAL_DEMO' in app,
+    # previa com som + promocao sem recarregar (prioridade)
+    'previa com som por padrao': 'muted: Boolean = false' in preview and 'volume = if (muted) 0f else 1f' in preview,
+    'promocao da previa sem recarregar': 'LivePreviewSession.promote' in app
+        and 'promotedPlayer' in player and 'isTransferred' in preview,
+    'previa demo local sem painel': 'BRPRO_LOCAL_DEMO' in preview and 'nature_demo' in preview,
+    # hero / vencimento / idioma / design limpo
+    'hero capas trocando 6s': 'delay(6_000)' in tv and 'heroPool' in tv and 'delay(6_000)' in mobile,
+    'vencimento fixo embaixo do menu demo+real': 'accessNotice' in tv and 'expiryInfo(' in app
+        and 'Vencimento não informado pelo painel' in logic,
+    'aviso amarelo ate 3 dias': 'days in 2L..3L' in logic and '0xFFFFC107' in tv,
+    'BR/EN login e home + idioma do aparelho': 'LanguageToggle(' in app and 'LanguageToggle()' in tv
+        and 'resolveAppLanguage' in logic,
+    'logo limpa sem quadrado/TV': 'brpro_logo_clean' in app and 'viraplay_wordmark' not in all_kt,
+    'fundo limpo sem foto pesada': 'brpro_bg_wallpaper' not in all_kt,
+    'textos sem duplicacao home': 'TV EXPERIENCE' not in tv and 'PREMIUM PLAYER' not in common
+        and tv.count('canais •') == 0,
+    # EPG / lista no player / seek / OK / contador / proximo / continuar
+    'EPG lista embaixo da previa com agora': 'epgNowIndex' in tv and 'epgNowIndex' in mobile,
+    'lista de canais sem sair do player': 'LiveChannelPicker(' in player and 'pendingChannel = it' in player,
+    'seek segurando seta/REW/FF para ao soltar': 'Key.MediaRewind' in player and 'Key.MediaFastForward' in player
+        and 'scrubTargetMs' in player and 'KeyEventType.KeyUp' in player,
+    'seek nao anda sozinho sem keyup': 'delay(950)' in player,
+    'OK nao pausa sozinho (foco Pausar + fantasma)': 'openedAtMs > 700L' in player
+        and player.count('focusRequester(controlsFocus)') == 2,
+    'contador real com relogio auto-recuperavel': 'PlaybackClock' in logic and 'displayPosition' in player,
+    'proximo episodio ~60s + auto ao terminar': 'shouldShowNextEpisodeCard' in player
+        and 'STATE_ENDED' in player and '60_000L' in logic,
+    'continuar com pergunta temporada/episodio/posicao': 'Continuar assistindo?' in app
+        and 'T${item.season' in app,
+    'carregando so bufferizando': 'SHOW_BUFFERING_NEVER' in player and 'buffering && error == null' in player,
+    # formatos / manutencao / paginacao
+    'formatos em Configuracoes > Reproducao': all(x in app for x in
+        ('LiveFormat.AUTO', 'LiveFormat.TS', 'LiveFormat.MPEG', 'LiveFormat.M3U8'))
+        and 'live_format_v1' in prefs,
+    'formato manda na previa e tela cheia': 'prefs.liveFormat' in preview and 'prefs.liveFormat' in app
+        and 'liveExtension(liveFormat' in panel,
+    'manutencao health/login/catalogo 503': 'maintenanceState()' in panel
+        and 'BrProMaintenanceException' in panel and 'BrProMaintenance(' in app
+        and 'delay(30_000)' in app,
+    'catalogo paginado page/per_page': '"page" to page.toString()' in panel
+        and '"per_page" to "1000"' in panel and 'has_next' in panel,
+    'episodios nunca paginados': 'get_series_info' in panel and 'catalogPaged(session, streamsAction)' in panel,
+    # desempenho de abertura
+    'home abre com catalogo guardado e atualiza atras': 'hasCatalog' in app
+        and 'scope.launch { refreshCatalog() }' in app,
+    'splash sem segurar abertura': 'delay(330)' in read('StartupSplash.kt'),
+    # seguranca local (kit OWASP/BugHunter, sem atacar producao)
+    'sem segredo/keystore no pacote': not list(root.rglob('*.jks')) and not list(root.rglob('*.keystore'))
+        and not list(root.rglob('*.pem')) and not list(root.rglob('*.key')),
+    'sem log de credencial/token': not re.search(r'Log\.[a-z]+\([^)]*(password|token|senha)', all_kt, re.I)
+        and 'println(' not in all_kt,
+    'token nao gravado em texto puro': 'putMeta("brpro_token"' not in app,
+    'login salvo cifrado AndroidKeyStore': 'AndroidKeyStore' in panel and 'AES/GCM/NoPadding' in panel,
+    'backup desligado': 'android:allowBackup="false"' in manifest,
+    'exported so launcher, sem deep link': manifest.count('android:exported="true"') == 1
+        and 'android.intent.action.VIEW' not in manifest and 'BROWSABLE' not in manifest,
+    'permissao minima (so INTERNET)': manifest.count('uses-permission') == 1
+        and 'android.permission.INTERNET' in manifest,
+    'painel somente HTTPS no codigo': 'http://brpro' not in all_kt and 'https://brpro.pkdigital.shop' in panel,
+    'sem codigo morto de ativacao/DNS': not (k / 'SupportSettingsScreens.kt').exists(),
+    'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
+                      if 'build' not in f.parts),
+}
+
+failed = []
+for name, ok in gates.items():
+    print(('PASS' if ok else 'FAIL') + ' ' + name)
+    if not ok:
+        failed.append(name)
+print(f'{len(gates) - len(failed)}/{len(gates)} gates')
+assert not failed, failed
