@@ -250,10 +250,11 @@ private fun TvHome(
             TvSideRailButton(compactRail, tr("Séries", "Series", "Series"), Icons.Filled.VideoLibrary, false) { onSection(MainSection.SERIES) }
             TvSideRailButton(compactRail, tr("Favoritos", "Favorites", "Favoritos"), Icons.Filled.Favorite, false) { onSection(MainSection.FAVORITES) }
             TvSideRailButton(compactRail, tr("Continuar", "Continue", "Continuar"), Icons.Filled.History, false) { onContinue() }
+            // Configuracoes agrupada com o menu (sem buraco), igual
+            // Samsung/Roku; o respiro fica so antes do rodape.
+            TvSideRailButton(compactRail, tr("Configurações", "Settings", "Configuración"), Icons.Filled.Settings, false) { onSettings() }
 
             Spacer(Modifier.weight(1f))
-
-            TvSideRailButton(compactRail, tr("Configurações", "Settings", "Configuración"), Icons.Filled.Settings, false) { onSettings() }
             // Vencimento embaixo do menu so faltando 3 dias ou menos,
             // no dia (amarelo) ou vencido (vermelho); antes disso, nada.
             accessNotice?.let { expiry ->

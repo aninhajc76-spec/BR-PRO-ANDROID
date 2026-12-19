@@ -211,6 +211,17 @@ gates = {
         and 'smallestScreenWidthDp >= 540' in read('BrProLayoutMode.kt'),
     'overscan TV margens seguras': 'padding(horizontal = 24.dp' in tv
         and 'padding(horizontal = 28.dp, vertical = 18.dp)' in tv,
+    'controles player compactos TV e celular': 'height(32.dp).widthIn(min = 62.dp, max = 126.dp)' in player
+        and 'Modifier.height(38.dp)' in player and 'height(28.dp)' in player
+        and '"Lista de canais"' not in player and '"Canal anterior"' not in player,
+    'proximo episodio cartao 60s + manual + auto sem cascata':
+        'shouldShowNextEpisodeCard' in player and 'remaining in 1L..60_000L' in logic
+        and 'Player.STATE_ENDED' in player and 'compatWasPlaying' in player
+        and 'canFocus = !isTv' in player and player.count('nextAutoFired = true') >= 3,
+    'menu lateral TV agrupado sem buraco antes de Configuracoes':
+        'Configuracoes agrupada com o menu' in tv
+        and tv.index('Icons.Filled.History') < tv.index('Icons.Filled.Settings')
+        and 'Spacer(Modifier.weight(1f))\n\n            TvSideRailButton(compactRail, tr("Configurações"' not in tv,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

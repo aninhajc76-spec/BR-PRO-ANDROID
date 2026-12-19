@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -181,9 +182,9 @@ private fun TvPlayerControl(
 ) {
     FocusTile(
         onClick = onClick,
-        modifier = modifier.height(36.dp).widthIn(min = 78.dp, max = 142.dp)
+        modifier = modifier.height(32.dp).widthIn(min = 62.dp, max = 126.dp)
     ) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
             Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, maxLines = 1)
         }
     }
@@ -785,6 +786,7 @@ fun PlayerScreen(
     LaunchedEffect(currentItem.itemKey, compatMode) {
         playbackClock.reset()
         var progressTicks = 0
+        var compatWasPlaying = false
         while (true) {
             val realPosition: Long
             if (compatMode) {
@@ -793,6 +795,18 @@ fun PlayerScreen(
                 isPlaying = compatEngine.isPlaying()
                 // COMPAT: "Carregando..." so ate comecar a tocar de verdade.
                 if (isPlaying || realPosition > 0L) buffering = false
+                // COMPAT nao tem STATE_ENDED: fim real do episodio avanca
+                // uma vez so (erro nao pula em cascata).
+                if (isPlaying) compatWasPlaying = true
+                if (compatWasPlaying && !isPlaying && error == null &&
+                    currentItem.type == ContentType.EPISODE &&
+                    nextEpisode != null && !nextAutoFired &&
+                    durationMs > 0L && realPosition >= durationMs - 500L
+                ) {
+                    nextAutoFired = true
+                    persistProgress()
+                    onNextEpisode(nextEpisode)
+                }
             } else {
                 realPosition = player.currentPosition.coerceAtLeast(0L)
                 durationMs = player.duration.takeIf { it > 0L } ?: 0L
@@ -1073,8 +1087,8 @@ fun PlayerScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isTv) 7.dp else 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (isTv) 5.dp else 8.dp)
+                        modifier = Modifier.padding(horizontal = if (isTv) 28.dp else 12.dp, vertical = if (isTv) 6.dp else 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isTv) 4.dp else 5.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (isTv) {
@@ -1104,7 +1118,7 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isTv) {
@@ -1166,23 +1180,24 @@ fun PlayerScreen(
                                     }
                                 )
                                 nextEpisode?.let { next ->
-                                    TvPlayerControl("Próximo episódio", {
+                                    TvPlayerControl("Próx. episódio ›", {
                                         persistProgress()
                                         onNextEpisode(next)
                                     })
                                 }
                                 if (currentItem.type == ContentType.LIVE) {
                                     TvPlayerControl(
-                                        if (autoQuality) "Qualidade: AUTO" else "Qualidade: $qualityLabelState",
+                                        if (autoQuality) "Qual.: AUTO" else "Qual.: $qualityLabelState",
                                         { cycleQuality(); controlsVisible = true }
                                     )
-                                    TvPlayerControl("Lista de canais", ::openChannelPicker)
-                                    TvPlayerControl("Canal anterior", { changeLive(false); controlsVisible = true })
-                                    TvPlayerControl("Próximo canal", { changeLive(true); controlsVisible = true })
+                                    TvPlayerControl("Canais", ::openChannelPicker)
+                                    TvPlayerControl("‹ Canal", { changeLive(false); controlsVisible = true })
+                                    TvPlayerControl("Canal ›", { changeLive(true); controlsVisible = true })
                                 }
                             } else {
                                 if (currentItem.type != ContentType.LIVE) {
                                     AssistChip(
+                                        modifier = Modifier.height(38.dp),
                                         onClick = {
                                             if (compatMode) compatEngine.seekBy(-10_000L)
                                             else player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
@@ -1212,6 +1227,7 @@ fun PlayerScreen(
                                 )
                                 if (currentItem.type != ContentType.LIVE) {
                                     AssistChip(
+                                        modifier = Modifier.height(38.dp),
                                         onClick = {
                                             if (compatMode) {
                                                 compatEngine.seekBy(10_000L)
@@ -1225,11 +1241,12 @@ fun PlayerScreen(
                                 }
                                 nextEpisode?.let { next ->
                                     AssistChip(
+                                        modifier = Modifier.height(38.dp),
                                         onClick = { persistProgress(); onNextEpisode(next) },
-                                        label = { Text("Próximo episódio ›", fontSize = 11.sp) }
+                                        label = { Text("Próx. episódio ›", fontSize = 11.sp) }
                                     )
                                 }
-                                AssistChip(onClick = ::rotate, label = { Text("Girar", fontSize = 11.sp) })
+                                AssistChip(modifier = Modifier.height(38.dp), onClick = ::rotate, label = { Text("Girar", fontSize = 11.sp) })
                                 AssistChip(
                                     onClick = {
                                         screenModeIndex = (screenModeIndex + 1) % screenModes.size
@@ -1261,16 +1278,18 @@ fun PlayerScreen(
                                     }
                                 )
                                 if (currentItem.type == ContentType.LIVE) {
-                                    AssistChip(onClick = ::openChannelPicker, label = { Text("Canais", fontSize = 11.sp) })
+                                    AssistChip(modifier = Modifier.height(38.dp), onClick = ::openChannelPicker, label = { Text("Canais", fontSize = 11.sp) })
                                     AssistChip(
+                                        modifier = Modifier.height(38.dp),
                                         onClick = { changeLive(false); controlsVisible = true },
                                         label = { Text("‹ Canal", fontSize = 11.sp) }
                                     )
                                     AssistChip(
                                         onClick = ::cycleQuality,
-                                        label = { Text(if (autoQuality) "Qualidade: AUTO" else "Qualidade: $qualityLabelState", fontSize = 11.sp) }
+                                        label = { Text(if (autoQuality) "Qual.: AUTO" else "Qual.: $qualityLabelState", fontSize = 11.sp) }
                                     )
                                     AssistChip(
+                                        modifier = Modifier.height(38.dp),
                                         onClick = { changeLive(true); controlsVisible = true },
                                         label = { Text("Canal ›", fontSize = 11.sp) }
                                     )
@@ -1298,7 +1317,7 @@ fun PlayerScreen(
                                             controlsVisible = true
                                         }
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).height(28.dp)
                                 )
                                 Text(formatPlayerTime(durationMs), color = VpMuted, fontSize = 11.sp)
                             }
@@ -1352,10 +1371,10 @@ fun PlayerScreen(
                         shape = RoundedCornerShape(18.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, VpCyan.copy(alpha = .6f)),
                         modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 22.dp, bottom = if (controlsVisible) 118.dp else 28.dp)
-                            .widthIn(max = 340.dp)
+                            .padding(end = if (isTv) 28.dp else 16.dp, bottom = if (controlsVisible) 104.dp else 24.dp)
+                            .widthIn(max = 300.dp)
                     ) {
-                        Column(Modifier.padding(16.dp)) {
+                        Column(Modifier.padding(12.dp)) {
                             Text(
                                 tr("Próximo episódio", "Next episode", "Siguiente episodio") +
                                     " • ${remainingSeconds}s",
@@ -1366,16 +1385,19 @@ fun PlayerScreen(
                                 next.name, color = Color.White, fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
+                                Button(
+                                    modifier = Modifier.height(36.dp)
+                                        .focusProperties { canFocus = !isTv },
+                                    onClick = {
                                     if (!nextAutoFired) {
                                         nextAutoFired = true
                                         persistProgress()
                                         onNextEpisode(next)
                                     }
                                 }) { Text(tr("Assistir agora", "Watch now", "Ver ahora")) }
-                                OutlinedButton(onClick = { nextCardDismissed = true }) {
+                                OutlinedButton(modifier = Modifier.height(36.dp).focusProperties { canFocus = !isTv }, onClick = { nextCardDismissed = true }) {
                                     Text(tr("Agora não", "Not now", "Ahora no"))
                                 }
                             }
