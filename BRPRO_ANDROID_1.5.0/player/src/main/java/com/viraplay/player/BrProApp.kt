@@ -371,7 +371,7 @@ fun BrProApp() {
                                 "${counts.third} ${tr("séries", "series", "series")}"
                         else -> error ?: tr("Atualize o catálogo", "Refresh the catalog", "Actualiza el catálogo")
                     }
-                    // Vencimento fixo nas duas contas (demo sem data avisa).
+                    // Vencimento so faltando 3 dias ou menos/no dia/vencido (regra Bruno).
                     val expiry = remember(session, demoMode, AppLanguage.code) {
                         val epoch = session?.takeIf { !demoMode }
                             ?.let { BrProPanel.info(it).expiresAtEpochSeconds }

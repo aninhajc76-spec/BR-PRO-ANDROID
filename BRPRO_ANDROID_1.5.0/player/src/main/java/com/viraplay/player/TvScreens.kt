@@ -258,26 +258,26 @@ private fun TvHome(
             Spacer(Modifier.weight(1f))
 
             TvSideRailButton(tr("Configurações", "Settings", "Configuración"), Icons.Filled.Settings, false) { onSettings() }
-            // Vencimento FIXO embaixo do menu, nas duas contas; amarelo
-            // faltando 3 dias ou menos (e no dia/vencido).
+            // Vencimento embaixo do menu so faltando 3 dias ou menos,
+            // no dia (amarelo) ou vencido (vermelho); antes disso, nada.
             accessNotice?.let { expiry ->
                 Surface(
-                    color = if (expiry.warn) Color(0xFFFFC107).copy(alpha = .16f) else Color.White.copy(alpha = .05f),
+                    color = if (expiry.expired) Color(0xFFFF3045).copy(alpha = .18f) else Color(0xFFFFC107).copy(alpha = .16f),
                     shape = RoundedCornerShape(12.dp),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (expiry.warn) Color(0xFFFFC107) else VpBorder.copy(alpha = .6f)
+                        if (expiry.expired) Color(0xFFFF3045) else Color(0xFFFFC107)
                     ),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         expiry.warningText?.let { warning ->
-                            Text(warning, color = Color(0xFFFFD54F), fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 15.sp)
+                            Text(warning, color = if (expiry.expired) Color(0xFFFF8A80) else Color(0xFFFFD54F), fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 15.sp)
                             Spacer(Modifier.height(3.dp))
                         }
                         Text(
                             expiry.fixedText,
-                            color = if (expiry.warn) Color(0xFFFFE082) else Color(0xFFDCE9F7),
+                            color = if (expiry.expired) Color(0xFFFFCDD2) else Color(0xFFFFE082),
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold

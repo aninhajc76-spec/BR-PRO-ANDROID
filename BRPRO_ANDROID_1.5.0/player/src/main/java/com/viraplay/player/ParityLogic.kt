@@ -47,41 +47,35 @@ fun resolveAppLanguage(saved: String?, deviceLanguages: List<String>): String {
 }
 
 data class ExpiryInfo(
-    /** Texto fixo embaixo do menu (demo e real, sempre visivel). */
+    /** Data completa do vencimento, exibida junto do aviso. */
     val fixedText: String,
-    /** Aviso amarelo quando faltam 3 dias ou menos (ou ja venceu). */
+    /** Aviso quando faltam 3 dias ou menos, no dia ou ja vencido. */
     val warningText: String?,
     val warn: Boolean,
-    val daysRemaining: Long?
+    val daysRemaining: Long?,
+    /** Ja vencido: aviso em vermelho (amarelo nos demais casos). */
+    val expired: Boolean = false
 )
 
 /**
- * Vencimento fixo nas duas contas, igual ao Samsung final: com a data
- * certinha da lista no login real; sem data (demo ou painel nao informou)
- * a caixa continua visivel avisando, em vez de sumir.
+ * Nova regra do Bruno (18/12/2026): o vencimento NAO fica fixo na home.
+ * So aparece faltando 3 dias ou menos, no dia e vencido (vermelho);
+ * faltando mais de 3 dias ou sem data informada, retorna null e nada
+ * aparece (sem caixa vazia). Vale TV/celular, demo e login real.
  */
 fun expiryInfo(
     expiresAtEpochSeconds: Long?,
     nowMs: Long,
     language: String,
     timeZone: TimeZone = TimeZone.getDefault()
-): ExpiryInfo {
+): ExpiryInfo? {
     fun tr(pt: String, en: String, es: String): String = when (language) {
         "en" -> en
         "es" -> es
         else -> pt
     }
     val epoch = expiresAtEpochSeconds?.takeIf { it > 1_000_000_000L }
-        ?: return ExpiryInfo(
-            fixedText = tr(
-                "Vencimento não informado pelo painel",
-                "Expiration not provided",
-                "Vencimiento no informado"
-            ),
-            warningText = null,
-            warn = false,
-            daysRemaining = null
-        )
+        ?: return null
     val expiryMs = epoch * 1000L
     val dateText = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
         .apply { this.timeZone = timeZone }
@@ -103,7 +97,8 @@ fun expiryInfo(
         )
         else -> null
     }
-    return ExpiryInfo(fixed, warning, warning != null, days)
+    if (days > 3L) return null
+    return ExpiryInfo(fixed, warning, warning != null, days, expired = days < 0L)
 }
 
 fun calendarDaysBetween(fromMs: Long, toMs: Long, timeZone: TimeZone): Long {

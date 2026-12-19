@@ -49,9 +49,12 @@ gates = {
     'previa demo local sem painel': 'BRPRO_LOCAL_DEMO' in preview and 'nature_demo' in preview,
     # hero / vencimento / idioma / design limpo
     'hero capas trocando 6s': 'delay(6_000)' in tv and 'heroPool' in tv and 'delay(6_000)' in mobile,
-    'vencimento fixo embaixo do menu demo+real': 'accessNotice' in tv and 'expiryInfo(' in app
-        and 'Vencimento não informado pelo painel' in logic,
-    'aviso amarelo ate 3 dias': 'days in 2L..3L' in logic and '0xFFFFC107' in tv,
+    'vencimento so faltando 3 dias ou menos (regra Bruno)': 'accessNotice' in tv
+        and 'expiryInfo(' in app and 'if (days > 3L) return null' in logic
+        and 'Vencimento não informado pelo painel' not in logic,
+    'aviso amarelo ate 3 dias e vermelho vencido': 'days in 2L..3L' in logic
+        and '0xFFFFC107' in tv and 'expiry.expired' in tv and 'expiry.expired' in mobile
+        and 'expired = days < 0L' in logic,
     'BR/EN login e home + idioma do aparelho': 'LanguageToggle(' in app and 'LanguageToggle()' in tv
         and 'resolveAppLanguage' in logic,
     'logo limpa sem quadrado/TV': 'brpro_logo_clean' in app and 'viraplay_wordmark' not in all_kt,

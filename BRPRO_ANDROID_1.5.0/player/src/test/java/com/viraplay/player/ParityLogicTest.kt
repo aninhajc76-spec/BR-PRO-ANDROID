@@ -33,33 +33,34 @@ class ParityLogicTest {
         assertEquals("en", resolveAppLanguage(null, emptyList()))
     }
 
-    @Test fun vencimentoFixoComDataCertinhaEAvisoAmarelo() {
+    @Test fun vencimentoSoApareceFaltandoTresDiasOuMenos() {
         val zone = TimeZone.getTimeZone("America/Sao_Paulo")
         // 2026-12-20 12:00 em Sao Paulo = 15:00 UTC
         val expiry = java.time.Instant.parse("2026-12-20T15:00:00Z").epochSecond
         val tenDaysBefore = java.time.Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
-        val info = expiryInfo(expiry, tenDaysBefore, "pt", zone)
-        assertEquals("Sua lista vence em 20/12/2026", info.fixedText)
-        assertFalse(info.warn)
-        assertNull(info.warningText)
+        // Faltando mais de 3 dias: nada aparece na home.
+        assertNull(expiryInfo(expiry, tenDaysBefore, "pt", zone))
+        val fourDaysBefore = java.time.Instant.parse("2026-12-16T15:00:00Z").toEpochMilli()
+        assertNull(expiryInfo(expiry, fourDaysBefore, "pt", zone))
 
         val threeDaysBefore = java.time.Instant.parse("2026-12-17T15:00:00Z").toEpochMilli()
-        val warn = expiryInfo(expiry, threeDaysBefore, "pt", zone)
+        val warn = expiryInfo(expiry, threeDaysBefore, "pt", zone)!!
         assertTrue(warn.warn)
+        assertFalse(warn.expired)
         assertEquals("⚠ Sua lista vence em 3 dias", warn.warningText)
         assertEquals("Sua lista vence em 20/12/2026", warn.fixedText)
 
         val sameDay = java.time.Instant.parse("2026-12-20T12:00:00Z").toEpochMilli()
-        assertEquals("⚠ Sua lista vence hoje", expiryInfo(expiry, sameDay, "pt", zone).warningText)
+        assertEquals("⚠ Sua lista vence hoje", expiryInfo(expiry, sameDay, "pt", zone)!!.warningText)
 
         val after = java.time.Instant.parse("2026-12-21T15:00:00Z").toEpochMilli()
-        assertTrue(expiryInfo(expiry, after, "pt", zone).warn)
+        val expired = expiryInfo(expiry, after, "pt", zone)!!
+        assertTrue(expired.warn)
+        assertTrue(expired.expired)
     }
 
-    @Test fun vencimentoSemDataContinuaVisivel() {
-        val info = expiryInfo(null, 0L, "pt")
-        assertEquals("Vencimento não informado pelo painel", info.fixedText)
-        assertFalse(info.warn)
+    @Test fun vencimentoSemDataNaoMostraCaixa() {
+        assertNull(expiryInfo(null, 0L, "pt"))
     }
 
     @Test fun vencimentoAceitaFormatosDoServidor() {

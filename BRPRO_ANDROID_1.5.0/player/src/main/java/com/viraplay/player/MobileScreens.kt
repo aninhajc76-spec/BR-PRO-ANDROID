@@ -298,21 +298,21 @@ private fun MobileHome(
         accessNotice?.let { expiry ->
             item {
                 Surface(
-                    color = if (expiry.warn) Color(0xFFFFC107).copy(alpha = .14f) else VpPurple.copy(alpha = 0.12f),
+                    color = if (expiry.expired) Color(0xFFFF3045).copy(alpha = .16f) else Color(0xFFFFC107).copy(alpha = .14f),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (expiry.warn) Color(0xFFFFC107) else VpPurple.copy(alpha = .28f)
+                        if (expiry.expired) Color(0xFFFF3045) else Color(0xFFFFC107)
                     ),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         expiry.warningText?.let { warning ->
-                            Text(warning, color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(warning, color = if (expiry.expired) Color(0xFFFF8A80) else Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                         Text(
                             expiry.fixedText,
-                            color = if (expiry.warn) Color(0xFFFFE082) else Color.White,
+                            color = if (expiry.expired) Color(0xFFFFCDD2) else Color(0xFFFFE082),
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp
                         )
