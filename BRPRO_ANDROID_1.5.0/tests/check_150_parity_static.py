@@ -48,6 +48,11 @@ gates = {
     'BR/EN login e home + idioma do aparelho': 'LanguageToggle(' in app and 'LanguageToggle()' in tv
         and 'resolveAppLanguage' in logic,
     'logo limpa sem quadrado/TV': 'brpro_logo_clean' in app and 'viraplay_wordmark' not in all_kt,
+    # .b64 dentro de res/ quebra o mergeDebugResources (AAPT exige .xml/.png);
+    # as fontes base64 ficam em player/assets-src e o workflow decodifica.
+    'sem .b64 dentro de res': not list((root / 'player/src/main/res').rglob('*.b64'))
+        and (root / 'player/assets-src/brpro_logo_clean.png.b64').is_file()
+        and (root / 'player/assets-src/brpro_mascote.png.b64').is_file(),
     'fundo limpo sem foto pesada': 'brpro_bg_wallpaper' not in all_kt,
     'textos sem duplicacao home': 'TV EXPERIENCE' not in tv and 'PREMIUM PLAYER' not in common
         and tv.count('canais •') == 0,
