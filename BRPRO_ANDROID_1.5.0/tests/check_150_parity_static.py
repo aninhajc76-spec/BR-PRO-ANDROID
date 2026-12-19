@@ -178,6 +178,8 @@ gates = {
     'serie mesma tela capa+temporadas+episodios, OK direto':
         'EpisodesPane(' in read('SeriesDetailScreen.kt')
         and 'onPlay(episode)' in read('SeriesDetailScreen.kt'),
+    'menu TV compacto em 540dp sem cortar vencimento/BR-EN':
+        'compactRail' in tv and 'screenHeightDp <= 600' in tv,
     'menu celular fundo limpo indicador vermelho': 'NavigationBar(containerColor = Color(0xFF02040A)' in mobile
         and 'indicatorColor = VpCyan.copy(alpha = 0.28f)' in mobile
         and '0xFF071B35' not in mobile,

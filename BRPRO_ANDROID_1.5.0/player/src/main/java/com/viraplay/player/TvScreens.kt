@@ -27,6 +27,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -228,6 +229,9 @@ private fun TvHome(
         }
     }
 
+    // TV 960x540dp: menu compacto para caber inteiro com o aviso de
+    // vencimento (<=3 dias) sem cortar BR/EN; TV maior mantem o padrao.
+    val compactRail = LocalConfiguration.current.screenHeightDp <= 600
     Row(
         Modifier
             .fillMaxSize()
@@ -243,21 +247,21 @@ private fun TvHome(
                         listOf(Color(0xFF02040A), Color(0xFF07020A), Color(0xFF001225))
                     )
                 )
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = 18.dp, vertical = if (compactRail) 12.dp else 18.dp)
         ) {
             BrandWordmark(large = false)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (compactRail) 10.dp else 18.dp))
 
-            TvSideRailButton(tr("Início", "Home", "Inicio"), Icons.Filled.Home, true, Modifier.focusRequester(firstFocus)) { runCatching { homeContentFocus.requestFocus() } }
-            TvSideRailButton(tr("Ao vivo", "Live TV", "TV en vivo"), Icons.Filled.LiveTv, false) { onSection(MainSection.LIVE) }
-            TvSideRailButton(tr("Filmes", "Movies", "Películas"), Icons.Filled.Movie, false) { onSection(MainSection.MOVIES) }
-            TvSideRailButton(tr("Séries", "Series", "Series"), Icons.Filled.VideoLibrary, false) { onSection(MainSection.SERIES) }
-            TvSideRailButton(tr("Favoritos", "Favorites", "Favoritos"), Icons.Filled.Favorite, false) { onSection(MainSection.FAVORITES) }
-            TvSideRailButton(tr("Continuar", "Continue", "Continuar"), Icons.Filled.History, false) { onContinue() }
+            TvSideRailButton(compactRail, tr("Início", "Home", "Inicio"), Icons.Filled.Home, true, Modifier.focusRequester(firstFocus)) { runCatching { homeContentFocus.requestFocus() } }
+            TvSideRailButton(compactRail, tr("Ao vivo", "Live TV", "TV en vivo"), Icons.Filled.LiveTv, false) { onSection(MainSection.LIVE) }
+            TvSideRailButton(compactRail, tr("Filmes", "Movies", "Películas"), Icons.Filled.Movie, false) { onSection(MainSection.MOVIES) }
+            TvSideRailButton(compactRail, tr("Séries", "Series", "Series"), Icons.Filled.VideoLibrary, false) { onSection(MainSection.SERIES) }
+            TvSideRailButton(compactRail, tr("Favoritos", "Favorites", "Favoritos"), Icons.Filled.Favorite, false) { onSection(MainSection.FAVORITES) }
+            TvSideRailButton(compactRail, tr("Continuar", "Continue", "Continuar"), Icons.Filled.History, false) { onContinue() }
 
             Spacer(Modifier.weight(1f))
 
-            TvSideRailButton(tr("Configurações", "Settings", "Configuración"), Icons.Filled.Settings, false) { onSettings() }
+            TvSideRailButton(compactRail, tr("Configurações", "Settings", "Configuración"), Icons.Filled.Settings, false) { onSettings() }
             // Vencimento embaixo do menu so faltando 3 dias ou menos,
             // no dia (amarelo) ou vencido (vermelho); antes disso, nada.
             accessNotice?.let { expiry ->
@@ -448,13 +452,14 @@ private fun TvHome(
 
 @Composable
 private fun TvSideRailButton(
+    compact: Boolean,
     label: String,
     icon: ImageVector,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    FocusTile(onClick = onClick, modifier = modifier.fillMaxWidth().height(52.dp)) {
+    FocusTile(onClick = onClick, modifier = modifier.fillMaxWidth().height(if (compact) 42.dp else 52.dp)) {
         Row(
             Modifier
                 .fillMaxSize()
@@ -470,7 +475,7 @@ private fun TvSideRailButton(
             Text(label, color = if (selected) Color.White else Color(0xFFE8EDF5), fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold, fontSize = 13.sp)
         }
     }
-    Spacer(Modifier.height(7.dp))
+    Spacer(Modifier.height(if (compact) 4.dp else 7.dp))
 }
 
 @Composable
