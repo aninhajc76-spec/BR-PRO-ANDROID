@@ -3,10 +3,6 @@ package com.viraplay.player
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -169,7 +165,9 @@ fun PosterCard(
     width: Dp,
     onClick: () -> Unit,
     onFocused: (() -> Unit)? = null,
-    onFavorite: (() -> Unit)? = null
+    onFavorite: (() -> Unit)? = null,
+    favoriteFocusable: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var focused by remember(item.itemKey) { mutableStateOf(false) }
@@ -179,7 +177,7 @@ fun PosterCard(
         { action(); favorite = !favorite; Toast.makeText(context, if (favorite) "Adicionado aos favoritos" else "Removido dos favoritos", Toast.LENGTH_SHORT).show() }
     }
     val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.width(width).aspectRatio(0.68f)) {
+    Box(modifier.width(width).aspectRatio(0.68f)) {
         Box(
             Modifier.fillMaxSize().clip(shape)
                 .background(VpPanel)
@@ -210,7 +208,9 @@ fun PosterCard(
                 shape = RoundedCornerShape(50), border = BorderStroke(if (favoriteFocused) 2.dp else 1.dp, if (favoriteFocused) Color.White else VpBorder),
                 modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
                     .onFocusChanged { favoriteFocused = it.isFocused }
-                    .clickable(enabled = toggle != null) { toggle?.invoke() }) {
+                    // Na TV o selo nao e foco (favoritar e segurar OK):
+                    // selo focavel virava marcador de foco falso.
+                    .clickable(enabled = toggle != null && favoriteFocusable) { toggle?.invoke() }) {
                 Text(if (favorite) "♥" else "+", color = if (favorite) VpCyan else Color.White,
                     fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
             }
@@ -225,7 +225,8 @@ fun LiveRow(
     selected: Boolean,
     onClick: () -> Unit,
     onFavorite: () -> Unit,
-    onFocused: () -> Unit = {}
+    onFocused: () -> Unit = {},
+    favoriteFocusable: Boolean = true
 ) {
     val context = LocalContext.current
     var favorite by remember(item.itemKey, item.favorite) { mutableStateOf(item.favorite) }
@@ -310,8 +311,8 @@ fun LiveRow(
                 border = BorderStroke(if (favoriteFocused) 1.dp else 0.dp, if (favoriteFocused) Color.White else Color.Transparent),
                 modifier = Modifier
                     .onFocusChanged { favoriteFocused = it.isFocused }
-                    // One action for remote-control OK, mouse and touchscreen.
-                    .clickable(onClick = toggle)
+                    // Na TV nao e foco: favoritar e segurar OK na linha.
+                    .clickable(enabled = favoriteFocusable, onClick = toggle)
             ) {
                 Text(
                     if (favorite) "♥ FAV" else "+FAV",
@@ -342,13 +343,18 @@ fun formatProgress(ms: Long): String {
  */
 @Composable
 fun BrProLoadingRing(modifier: Modifier = Modifier, size: Dp = 72.dp) {
-    val transition = rememberInfiniteTransition(label = "brpro_ring")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "brpro_ring_rotation"
-    )
+    // Relogio de frames (withFrameMillis), nao transicao infinita do Compose:
+    // caixa/TV com escala de animacao zerada congelava o anel parado.
+    // O frame clock gira no proprio eixo, sentido horario, sempre.
+    var rotation by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { now ->
+                rotation = ((now - start) % 900L) / 900f * 360f
+            }
+        }
+    }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }) {
             val stroke = size.toPx() * 0.085f
@@ -371,16 +377,18 @@ fun BrProLoadingRing(modifier: Modifier = Modifier, size: Dp = 72.dp) {
 /** Barra de duas cores do Samsung final: azul -> branco -> vermelho deslizando. */
 @Composable
 fun BrProLoadingBar(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "brpro_bar")
-    val offset by transition.animateFloat(
-        initialValue = -0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "brpro_bar_offset"
-    )
+    // Mesma protecao do anel: frame clock, barra varrendo mesmo com
+    // escala de animacao zerada no aparelho.
+    var offset by remember { mutableFloatStateOf(-0.45f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { now ->
+                val phase = ((now - start) % 1400L) / 1400f
+                offset = -0.45f + phase * 1.45f
+            }
+        }
+    }
     Box(
         modifier.height(4.dp).clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = .14f))

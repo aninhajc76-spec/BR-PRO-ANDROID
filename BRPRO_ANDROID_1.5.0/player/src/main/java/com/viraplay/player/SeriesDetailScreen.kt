@@ -13,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,7 +76,7 @@ fun SeriesDetailScreen(
             // Padrao Samsung final/Roku: banner horizontal no topo
             // (capa + tag SERIE + titulo + sinopse), temporadas entre
             // o banner e os episodios, episodios em grade de 2 colunas.
-            Column(Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 20.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 14.dp)) {
                 SeriesBanner(
                     parent = parent,
                     continueEpisode = continueEpisode,
@@ -87,7 +90,7 @@ fun SeriesDetailScreen(
                         }
                     }
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 EpisodesPane(
                     loading = loading,
                     error = error,
@@ -144,7 +147,7 @@ fun SeriesDetailScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 EpisodesPane(
                     loading = loading,
                     error = error,
@@ -174,34 +177,34 @@ private fun SeriesBanner(
         OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = onBack) {
             Text("‹ " + tr("Voltar às séries", "Back to series", "Volver a series"))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF091221)),
             shape = RoundedCornerShape(16.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(Modifier.padding(16.dp)) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 AsyncImage(
                     model = parent.image,
                     contentDescription = parent.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(96.dp).height(140.dp)
+                    modifier = Modifier.width(66.dp).height(96.dp)
                 )
-                Spacer(Modifier.width(18.dp))
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Surface(color = Color(0xFFFF3045).copy(alpha = .14f), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF3045)), shape = RoundedCornerShape(50)) {
                         Text(tr("SÉRIE", "SERIES", "SERIE"), color = Color(0xFFFF7586), fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
                     }
                     Spacer(Modifier.height(7.dp))
-                    Text(parent.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(parent.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     parent.rating?.let { Text(tr("Nota", "Rating", "Nota") + " $it", color = VpCyan, fontSize = 11.sp) }
                     Spacer(Modifier.height(5.dp))
                     Text(
                         parent.plot.orEmpty().ifBlank { tr("Selecione uma temporada e depois escolha o episódio que deseja assistir.", "Select a season and then choose the episode you want to watch.", "Selecciona una temporada y luego elige el episodio que quieres ver.") },
-                        color = VpMuted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis
+                        color = VpMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(7.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         continueEpisode?.let { episode ->
                             Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = onContinue) {
@@ -231,6 +234,16 @@ private fun EpisodesPane(
     modifier: Modifier,
     grid: Boolean = false
 ) {
+    val seasonFocus = remember { FocusRequester() }
+    // Foco fica na temporada pressionada: antes o botao trocava de
+    // tipo (Button<->OutlinedButton) ao selecionar, o no focado
+    // sumia e o foco fugia para o Voltar no topo.
+    LaunchedEffect(selectedSeason, loading) {
+        if (!loading && selectedSeason != null) {
+            delay(90)
+            runCatching { seasonFocus.requestFocus() }
+        }
+    }
     Column(modifier) {
         if (seasons.isNotEmpty()) {
             if (grid) {
@@ -239,14 +252,20 @@ private fun EpisodesPane(
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasons) { season ->
-                    if (season == selectedSeason) {
-                        Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = { onSeason(season) }) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
-                    } else {
-                        OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = { onSeason(season) }) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
-                    }
+                    val selected = season == selectedSeason
+                    Button(
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selected) Color(0xFF6E0E1B) else Color(0xFF0A1421),
+                            contentColor = if (selected) Color(0xFFFF8A94) else Color.White
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color(0xFFFF3045) else Color(0xFF496079)),
+                        shape = RoundedCornerShape(9.dp),
+                        onClick = { onSeason(season) },
+                        modifier = if (selected) Modifier.focusRequester(seasonFocus) else Modifier
+                    ) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
         when {
@@ -305,7 +324,7 @@ private fun EpisodesPane(
 private fun EpisodeRow(item: CatalogItem, onClick: () -> Unit) {
     FocusTile(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(color = Color(0xFF101C30), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)), shape = RoundedCornerShape(10.dp)) {
@@ -318,7 +337,7 @@ private fun EpisodeRow(item: CatalogItem, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.name, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.name, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when {
                     item.watched -> Text(tr("Assistido", "Watched", "Visto"), color = VpGreen, fontSize = 10.sp)
                     item.progressMs > 30_000L -> Text(tr("Continuar em", "Continue at", "Continuar en") + " " + formatProgress(item.progressMs), color = VpCyan, fontSize = 10.sp)

@@ -1,9 +1,5 @@
 package com.viraplay.player
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun StartupGate(content: @Composable () -> Unit) {
@@ -34,29 +29,30 @@ fun StartupGate(content: @Composable () -> Unit) {
         return
     }
 
-    val iconAlpha = remember { Animatable(0f) }
-    val iconScale = remember { Animatable(0.70f) }
-    val iconRotation = remember { Animatable(-10f) }
-    val wordAlpha = remember { Animatable(0f) }
-    val wordOffset = remember { Animatable(18f) }
-    val glowScale = remember { Animatable(0.55f) }
-    val exitAlpha = remember { Animatable(1f) }
-    val barProgress = remember { Animatable(0f) }
-
+    // Progresso pelo relogio de frames com tempo minimo real (~1,6s):
+    // Animacao comum com escala de animacao zerada na TV terminava na hora
+    // e a inicializacao parecia nao existir, sem barrinha passando.
+    var progress by remember { mutableFloatStateOf(0f) }
+    var exiting by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        launch { iconAlpha.animateTo(1f, tween(260)) }
-        launch { iconScale.animateTo(1.06f, tween(520, easing = FastOutSlowInEasing)) }
-        launch { iconRotation.animateTo(0f, tween(520, easing = FastOutSlowInEasing)) }
-        launch { glowScale.animateTo(1.18f, tween(720, easing = LinearEasing)) }
-        delay(140)
-        launch { wordAlpha.animateTo(1f, tween(330)) }
-        launch { wordOffset.animateTo(0f, tween(360, easing = FastOutSlowInEasing)) }
-        // Tempo minimo visivel (TV passava rapido demais, sem barrinha):
-        // barra azul->branco->vermelho varrendo ate o fim, ~1,5s no total.
-        barProgress.animateTo(1f, tween(1050, easing = LinearEasing))
-        exitAlpha.animateTo(0f, tween(140))
+        val start = withFrameMillis { it }
+        while (progress < 1f) {
+            withFrameMillis { now ->
+                progress = ((now - start) / 1600f).coerceIn(0f, 1f)
+            }
+        }
+        exiting = true
+        delay(120)
         finished = true
     }
+    val iconAlpha = (progress / 0.18f).coerceIn(0f, 1f)
+    val iconScale = 0.70f + 0.36f * (progress / 0.35f).coerceIn(0f, 1f)
+    val iconRotation = -10f + 10f * (progress / 0.35f).coerceIn(0f, 1f)
+    val wordAlpha = ((progress - 0.10f) / 0.22f).coerceIn(0f, 1f)
+    val wordOffset = 18f * (1f - wordAlpha)
+    val glowScale = 0.55f + 0.63f * (progress / 0.48f).coerceIn(0f, 1f)
+    val exitAlpha = if (exiting) 0f else 1f
+    val barProgress = progress
 
     // Fundo opaco ate o fim: o fade de saida e so do conteudo, para nao
     // revelar a janela por baixo (flash branco na abertura da TV).
@@ -78,9 +74,9 @@ fun StartupGate(content: @Composable () -> Unit) {
             Modifier
                 .size(310.dp)
                 .graphicsLayer {
-                    scaleX = glowScale.value
-                    scaleY = glowScale.value
-                    alpha = (1.25f - glowScale.value).coerceIn(.08f, .44f)
+                    scaleX = glowScale
+                    scaleY = glowScale
+                    alpha = (1.25f - glowScale).coerceIn(.08f, .44f)
                 }
                 .clip(CircleShape)
                 .background(
@@ -95,7 +91,7 @@ fun StartupGate(content: @Composable () -> Unit) {
         )
 
         // Single centered BR PRO identity. One icon + one title only.
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(exitAlpha.value)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(exitAlpha).graphicsLayer { translationY = wordOffset }) {
             Image(
                 painter = painterResource(R.drawable.brpro_logo_clean),
                 contentDescription = "BR PRO",
@@ -103,10 +99,10 @@ fun StartupGate(content: @Composable () -> Unit) {
                 modifier = Modifier
                     .width(260.dp).height(150.dp)
                     .graphicsLayer {
-                        scaleX = iconScale.value
-                        scaleY = iconScale.value
-                        rotationZ = iconRotation.value
-                        alpha = iconAlpha.value
+                        scaleX = iconScale
+                        scaleY = iconScale
+                        rotationZ = iconRotation
+                        alpha = iconAlpha
                     }
             )
             Spacer(Modifier.height(18.dp))
@@ -114,7 +110,7 @@ fun StartupGate(content: @Composable () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text(
                 tr("Preparando sua experiência", "Preparing your experience", "Preparando tu experiencia"),
-                color = Color.White.copy(alpha = .72f * wordAlpha.value),
+                color = Color.White.copy(alpha = .72f * wordAlpha),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -127,12 +123,12 @@ fun StartupGate(content: @Composable () -> Unit) {
                     .height(4.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = .14f))
-                    .alpha(wordAlpha.value)
+                    .alpha(wordAlpha)
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(barProgress.value.coerceIn(0f, 1f))
+                        .fillMaxWidth(barProgress.coerceIn(0f, 1f))
                         .clip(CircleShape)
                         .background(
                             Brush.horizontalGradient(

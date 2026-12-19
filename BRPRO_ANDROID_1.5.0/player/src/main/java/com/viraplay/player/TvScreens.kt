@@ -283,15 +283,13 @@ private fun TvHome(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LanguageToggle()
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "BR PRO ${BuildConfig.VERSION_NAME}",
-                    color = VpMuted,
-                    fontSize = 9.sp
-                )
-            }
+            // Sem BR/EN na home (idioma so nas Configuracoes, pedido
+            // do usuario: Play Store Brasil). So a versao discreta.
+            Text(
+                "BR PRO ${BuildConfig.VERSION_NAME}",
+                color = VpMuted,
+                fontSize = 9.sp
+            )
         }
 
         // Hero menor + fileiras rolando na vertical, igual Samsung/Roku:
@@ -318,11 +316,13 @@ private fun TvHome(
           item {
             // Hero de destaque menor (padrao Samsung 270/1080, Roku
             // 180/720), backdrop real trocando a cada 6s.
-            FocusTile(
-                onClick = { featured?.let(onOpen) ?: onSection(MainSection.MOVIES) },
-                modifier = Modifier.fillMaxWidth().height(150.dp)
-                    .focusRequester(homeContentFocus)
-                    .onFocusChanged { heroFocused = it.hasFocus }
+            // Caixa do destaque nao e o foco: quem recebe foco e o
+            // botao Assistir, inteiro visivel (antes cortava embaixo).
+            Surface(
+                color = Color(0xFF071320),
+                border = androidx.compose.foundation.BorderStroke(1.dp, VpBorderSoft),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(168.dp)
             ) {
                 Box(Modifier.fillMaxSize()) {
                     AsyncImage(
@@ -368,11 +368,11 @@ private fun TvHome(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(7.dp))
                         Text(
                             featured?.name ?: tr("Seu conteúdo em uma experiência premium", "Your content in a premium experience", "Tu contenido en una experiencia premium"),
                             color = Color.White,
-                            fontSize = 25.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -382,7 +382,7 @@ private fun TvHome(
                             color = Color(0xFFA9B7CC), fontSize = 11.sp,
                             modifier = Modifier.padding(top = 5.dp)
                         )
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Surface(color = Color(0xFFF3152B), shape = RoundedCornerShape(9.dp)) {
                                 Row(
@@ -620,7 +620,7 @@ private fun TvContinue(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(list, key = { it.itemKey }) { item ->
-                    PosterCard(item, 170.dp, { onOpen(item) })
+                    PosterCard(item, 170.dp, { onOpen(item) }, favoriteFocusable = false)
                 }
             }
         }
@@ -673,14 +673,16 @@ private fun TvNavChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Box(
             Modifier.fillMaxSize().background(
-                if (selected) Brush.horizontalGradient(listOf(Color(0xFFA81124), Color(0xFFFF382F)))
+                // Selecionado discreto (vermelho escuro), foco real e
+                // o anel branco: nao confundir os dois marcadores.
+                if (selected) Brush.horizontalGradient(listOf(Color(0xFF4A0A14), Color(0xFF6E0E1B)))
                 else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
             ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 label,
-                color = if (selected) Color.White else Color.White.copy(alpha = .72f),
+                color = if (selected) Color(0xFFFF8A94) else Color.White.copy(alpha = .72f),
                 fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
                 fontSize = 12.sp
             )
@@ -717,6 +719,13 @@ private fun TvLive(
     var totalCount by remember { mutableIntStateOf(db.count(ContentType.LIVE)) }
     var limit by remember(selectedCategory, search) { mutableIntStateOf(700) }
     val categoryListState = rememberLazyListState(TvLiveSession.categoryIndex, TvLiveSession.categoryOffset)
+    val selectedCategoryFocus = remember { FocusRequester() }
+    // Foco inicial dentro da tela e retido ao trocar de categoria:
+    // sem isso o foco perdido caia na aba de cima (Inicio).
+    LaunchedEffect(selectedCategory) {
+        delay(90)
+        runCatching { selectedCategoryFocus.requestFocus() }
+    }
     val channelListState = rememberLazyListState(TvLiveSession.channelIndex, TvLiveSession.channelOffset)
 
     LaunchedEffect(categoryListState) {
@@ -822,7 +831,8 @@ private fun TvLive(
 
             LazyColumn(state = categoryListState, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 item {
-                    CategoryButton(tr("Todos", "All", "Todos"), totalCount, selectedCategory == "ALL") {
+                    CategoryButton(tr("Todos", "All", "Todos"), totalCount, selectedCategory == "ALL",
+                        modifier = if (selectedCategory == "ALL") Modifier.focusRequester(selectedCategoryFocus) else Modifier) {
                         selectedCategory = "ALL"
                         TvLiveSession.categoryId = "ALL"
                         TvLiveSession.channelKey = null
@@ -831,7 +841,8 @@ private fun TvLive(
                     }
                 }
                 items(categories, key = { it.id }) { c ->
-                    CategoryButton(if (isAdultCategory(c.name)) "🔒 ${c.name}" else c.name, c.count, selectedCategory == c.id) {
+                    CategoryButton(if (isAdultCategory(c.name)) "🔒 ${c.name}" else c.name, c.count, selectedCategory == c.id,
+                        modifier = if (selectedCategory == c.id) Modifier.focusRequester(selectedCategoryFocus) else Modifier) {
                         val select = {
                             selectedCategory = c.id
                             TvLiveSession.categoryId = c.id
@@ -869,7 +880,8 @@ private fun TvLive(
                         db.toggleFavorite(item.itemKey)
                         onChanged()
                     },
-                    onFocused = { selected = item; TvLiveSession.channelKey = item.itemKey }
+                    onFocused = { selected = item; TvLiveSession.channelKey = item.itemKey },
+                    favoriteFocusable = false
                 )
             }
 
@@ -910,14 +922,16 @@ private fun CategoryButton(
     name: String,
     count: Int,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    FocusTile(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    FocusTile(onClick = onClick, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(
-                    if (selected) Brush.horizontalGradient(listOf(Color(0xFFA81124), Color(0xFFFF382F)))
+                    // Selecionada discreta; foco real = anel branco.
+                    if (selected) Brush.horizontalGradient(listOf(Color(0xFF4A0A14), Color(0xFF6E0E1B)))
                     else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -926,7 +940,7 @@ private fun CategoryButton(
             Box(
                 Modifier
                     .size(7.dp)
-                    .background(if (selected) Color.White else VpCyan, RoundedCornerShape(50))
+                    .background(if (selected) Color(0xFFFF3045) else VpCyan, RoundedCornerShape(50))
             )
             Spacer(Modifier.width(9.dp))
             Text(
@@ -1155,6 +1169,11 @@ private fun TvVod(
     var limit by remember(selection, search) { mutableIntStateOf(180) }
     var totalCount by remember { mutableIntStateOf(db.count(type)) }
     var favoriteCount by remember { mutableIntStateOf(0) }
+    val selectedCategoryFocus = remember { FocusRequester() }
+    LaunchedEffect(selection) {
+        delay(90)
+        runCatching { selectedCategoryFocus.requestFocus() }
+    }
     var continueCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(type, selection, search, limit, version, adultUnlocked) {
@@ -1229,22 +1248,26 @@ private fun TvVod(
 
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 item {
-                    CategoryButton(tr("Favoritos", "Favorites", "Favoritos"), favoriteCount, selection == "FAVORITES") {
+                    CategoryButton(tr("Favoritos", "Favorites", "Favoritos"), favoriteCount, selection == "FAVORITES",
+                        modifier = if (selection == "FAVORITES") Modifier.focusRequester(selectedCategoryFocus) else Modifier) {
                         selection = "FAVORITES"
                     }
                 }
                 item {
-                    CategoryButton(tr("Continuar assistindo", "Continue watching", "Seguir viendo"), continueCount, selection == "CONTINUE") {
+                    CategoryButton(tr("Continuar assistindo", "Continue watching", "Seguir viendo"), continueCount, selection == "CONTINUE",
+                        modifier = if (selection == "CONTINUE") Modifier.focusRequester(selectedCategoryFocus) else Modifier) {
                         selection = "CONTINUE"
                     }
                 }
                 item {
-                    CategoryButton(tr("Todos", "All", "Todos"), totalCount, selection == "ALL") {
+                    CategoryButton(tr("Todos", "All", "Todos"), totalCount, selection == "ALL",
+                        modifier = if (selection == "ALL") Modifier.focusRequester(selectedCategoryFocus) else Modifier) {
                         selection = "ALL"
                     }
                 }
                 items(categories, key = { it.id }) { c ->
-                    CategoryButton(if (isAdultCategory(c.name)) "🔒 ${c.name}" else c.name, c.count, selection == c.id) {
+                    CategoryButton(if (isAdultCategory(c.name)) "🔒 ${c.name}" else c.name, c.count, selection == c.id,
+                        modifier = if (selection == c.id) Modifier.focusRequester(selectedCategoryFocus) else Modifier) {
                         val select = { selection = c.id }
                         if (isAdultCategory(c.name)) onRestrictedCategory(select) else select()
                     }
@@ -1273,7 +1296,8 @@ private fun TvVod(
                         onClick = { onOpen(item) },
                         onFavorite = if (item.type == ContentType.EPISODE) null else {
                             { db.toggleFavorite(item.itemKey); onChanged() }
-                        }
+                        },
+                        favoriteFocusable = false
                     )
                 }
 
@@ -1356,7 +1380,8 @@ private fun TvFavorites(
                     onFavorite = {
                         db.toggleFavorite(item.itemKey)
                         onChanged()
-                    }
+                    },
+                    favoriteFocusable = false
                 )
             }
         }

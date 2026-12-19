@@ -21,6 +21,7 @@ main_activity = read('MainActivity.kt')
 picker = read('LiveChannelPicker.kt')
 theme = read('Theme.kt')
 splash = read('StartupSplash.kt')
+series = read('SeriesDetailScreen.kt')
 styles = (root / 'player/src/main/res/values/styles.xml').read_text()
 res = root / 'player/src/main/res'
 manifest = (root / 'player/src/main/AndroidManifest.xml').read_text()
@@ -58,8 +59,8 @@ gates = {
     'aviso amarelo ate 3 dias e vermelho vencido': 'days in 2L..3L' in logic
         and '0xFFFFC107' in tv and 'expiry.expired' in tv and 'expiry.expired' in mobile
         and 'expired = days < 0L' in logic,
-    'BR/EN login e home + idioma do aparelho': 'LanguageToggle(' in app and 'LanguageToggle()' in tv
-        and 'resolveAppLanguage' in logic,
+    'BR/EN login + idioma do aparelho, sem BR/EN na home TV': 'LanguageToggle(' in app
+        and 'LanguageToggle' not in tv and 'resolveAppLanguage' in logic,
     'logo limpa sem quadrado/TV': 'brpro_logo_clean' in app and 'viraplay_wordmark' not in all_kt,
     # .b64 dentro de res/ quebra o mergeDebugResources (AAPT exige .xml/.png);
     # as fontes base64 ficam em player/assets-src e o workflow decodifica.
@@ -98,7 +99,9 @@ gates = {
     # desempenho de abertura
     'home abre com catalogo guardado e atualiza atras': 'hasCatalog' in app
         and 'scope.launch { refreshCatalog() }' in app,
-    'splash visivel com barrinha varrendo (TV)': 'barProgress.animateTo(1f, tween(1050' in read('StartupSplash.kt') and 'fillMaxWidth(barProgress.value' in read('StartupSplash.kt'),
+    'splash visivel tempo minimo real sem depender de escala de animacao':
+        'withFrameMillis' in splash and '/ 1600f' in splash and 'Animatable' not in splash
+        and 'fillMaxWidth(barProgress' in splash,
     # seguranca local (kit OWASP/BugHunter, sem atacar producao)
     'sem segredo/keystore no pacote': not list(root.rglob('*.jks')) and not list(root.rglob('*.keystore'))
         and not list(root.rglob('*.pem')) and not list(root.rglob('*.key')),
@@ -157,10 +160,10 @@ gates = {
         and app.count('containerColor = Color(0xFF07111E)') == 4,
     'sem flash branco na abertura': '#020711' in styles
         and 'Color.rgb(2, 7, 17)' in main_activity
-        and '.alpha(exitAlpha.value)' in splash
+        and '.alpha(exitAlpha)' in splash
         and 'Modifier\n            .fillMaxSize()\n            .alpha(exitAlpha.value)' not in splash,
     'menu/categoria TV vermelhos Samsung, sem azul saturado': '0xFFEF152B' in tv
-        and '0xFFA81124' in tv and '0xFF3C25A8' not in tv and '0xFF33248B' not in tv
+        and '0xFF6E0E1B' in tv and '0xFF3C25A8' not in tv and '0xFF33248B' not in tv
         and '0xFF071A35' not in tv,
     'foco TV anel branco raio 12': 'if (focused) Color.White else VpBorderSoft' in common
         and 'shape = RoundedCornerShape(12.dp)' in common,
@@ -172,6 +175,8 @@ gates = {
     'carregamento Samsung anel azul/vermelho horario + barra duas cores': all(x in common for x in (
         'BrProLoadingRing', 'Color(0xFF29A9FF)', 'Color(0xFFFF2A2F)',
         'rotationZ = rotation', 'BrProLoadingBar', 'Color(0xFF159CFF)'))
+        and common.count('withFrameMillis') >= 2
+        and 'rememberInfiniteTransition' not in common
         and 'BrProLoadingRing(size = 72.dp)' in app
         and 'BrProLoadingRing(size = 54.dp)' in splash
         and 'Autenticando sua conta...' in app,
@@ -183,7 +188,7 @@ gates = {
         'EpisodesPane(' in read('SeriesDetailScreen.kt')
         and 'onPlay(episode)' in read('SeriesDetailScreen.kt'),
     'home TV hero menor + fileiras Samsung/Roku sem caixas de contagem':
-        'height(150.dp)' in tv and 'TvHomeRow(' in tv
+        'height(168.dp)' in tv and 'TvHomeRow(' in tv
         and 'Filmes em alta' in tv and 'Séries em destaque' in tv
         and 'TV ao Vivo' in tv and 'Ver todos' in tv
         and 'PremiumActionCard' not in tv and 'TvHomeCounts' not in tv
@@ -197,7 +202,7 @@ gates = {
         and 'TEMPORADAS' in read('SeriesDetailScreen.kt')
         and 'Voltar às séries' in read('SeriesDetailScreen.kt')
         and 'SeriesInfoPane' not in read('SeriesDetailScreen.kt'),
-    'menu TV compacto em 540dp sem cortar vencimento/BR-EN':
+    'menu TV compacto em 540dp sem cortar vencimento':
         'compactRail' in tv and 'screenHeightDp <= 600' in tv,
     'menu celular fundo limpo indicador vermelho': 'NavigationBar(containerColor = Color(0xFF02040A)' in mobile
         and 'indicatorColor = VpCyan.copy(alpha = 0.28f)' in mobile
@@ -222,6 +227,22 @@ gates = {
         'Configuracoes agrupada com o menu' in tv
         and tv.index('Icons.Filled.History') < tv.index('Icons.Filled.Settings')
         and 'Spacer(Modifier.weight(1f))\n\n            TvSideRailButton(compactRail, tr("Configurações"' not in tv,
+    'foco TV inicial e retido na categoria (nao foge pra aba de cima)':
+        tv.count('selectedCategoryFocus.requestFocus()') == 2
+        and tv.count('Modifier.focusRequester(selectedCategoryFocus)') >= 6
+        and 'favoriteFocusable = false' in tv,
+    'selecionado discreto, foco real anel branco':
+        '0xFF6E0E1B' in tv and '0xFFA81124' not in tv,
+    'hero Assistir focavel inteiro, caixa nao e foco':
+        'homeContentFocus' in tv and 'height(168.dp)' in tv
+        and tv.count('Assistir agora') >= 1,
+    'serie TV compacta banner menor sinopse 2 linhas':
+        'width(66.dp).height(96.dp)' in series and 'maxLines = 2' in series
+        and 'width(96.dp).height(140.dp)' not in series,
+    'temporada foco retido mesmo tipo de botao':
+        'seasonFocus.requestFocus()' in series
+        and 'Modifier.focusRequester(seasonFocus)' in series
+        and 'OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = { onSeason(season) })' not in series,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }
