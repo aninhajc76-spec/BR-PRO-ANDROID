@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fallback API 24/25 (sem icone adaptativo): mesma arte existente,
+     sem PNG novo. API 26+ usa mipmap-anydpi-v26. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ic_launcher_background" />
+    <item android:drawable="@drawable/brpro_launcher_icon" />
+</layer-list>

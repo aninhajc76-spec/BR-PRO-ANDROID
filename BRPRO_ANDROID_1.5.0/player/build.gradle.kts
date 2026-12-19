@@ -60,6 +60,15 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // .so nao comprimidas e alinhadas no APK/AAB (mapeamento
+            // direto, compativel com pagina de 16 KB). Explicito para
+            // nao depender do padrao do AGP.
+            useLegacyPackaging = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -94,6 +103,14 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.1")
 
     implementation("org.videolan.android:libvlc-all:3.7.0")
+
+    // Aviso da Play (fragment < 1.2.1) era da 1.4.7 publicada; a 1.5.0 nao
+    // declara fragment. A constraint so eleva a versao se alguma
+    // dependencia transitiva trouxer fragment antigo; sem transitiva,
+    // nada e adicionado ao app.
+    dependencyConstraints {
+        implementation("androidx.fragment:fragment:1.8.9")
+    }
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     testImplementation("junit:junit:4.13.2")

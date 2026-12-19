@@ -16,6 +16,10 @@ app, tv, mobile, player = read('BrProApp.kt'), read('TvScreens.kt'), read('Mobil
 panel, preview, logic = read('BrProPanel.kt'), read('LivePreview.kt'), read('ParityLogic.kt')
 prefs, common = read('PlaybackPreferences.kt'), read('CommonComponents.kt')
 build = (root / 'player/build.gradle.kts').read_text()
+gradle_props = (root / 'gradle.properties').read_text()
+main_activity = read('MainActivity.kt')
+picker = read('LiveChannelPicker.kt')
+res = root / 'player/src/main/res'
 manifest = (root / 'player/src/main/AndroidManifest.xml').read_text()
 all_kt = '\n'.join(p.read_text() for p in list(k.glob('*.kt')) + list(shared.glob('*.kt')))
 
@@ -100,6 +104,42 @@ gates = {
         and 'android.permission.INTERNET' in manifest,
     'painel somente HTTPS no codigo': 'http://brpro' not in all_kt and 'https://brpro.pkdigital.shop' in panel,
     'sem codigo morto de ativacao/DNS': not (k / 'SupportSettingsScreens.kt').exists(),
+    # rodada de reforco pos-teste no celular (18/12/2026)
+    'icone adaptativo v26 + fallback API<26 sem PNG novo':
+        (res / 'mipmap-anydpi-v26/ic_launcher.xml').is_file()
+        and (res / 'mipmap-anydpi-v26/ic_launcher_round.xml').is_file()
+        and (res / 'mipmap-anydpi/ic_launcher.xml').is_file()
+        and (res / 'mipmap-anydpi/ic_launcher_round.xml').is_file()
+        and 'adaptive-icon' in (res / 'mipmap-anydpi-v26/ic_launcher.xml').read_text()
+        and 'android:inset="-6%"' in (res / 'drawable-anydpi-v26/ic_launcher_foreground.xml').read_text()
+        and 'android:icon="@mipmap/ic_launcher"' in manifest
+        and 'android:roundIcon="@mipmap/ic_launcher_round"' in manifest
+        and 'android:banner="@drawable/brpro_tv_banner"' in manifest,
+    'setas de categoria visiveis com foco':
+        picker.count('color = Color.White, fontSize = 28.sp') == 2
+        and 'prevArrowFocused' in picker and 'nextArrowFocused' in picker,
+    'PiP so tela cheia tocando sem TV, controles escondidos':
+        'android:supportsPictureInPicture="true"' in manifest
+        and 'val pictureInPictureEligible = !isTv && isPlaying && !buffering' in player
+        and 'setAutoEnterEnabled' in main_activity
+        and 'onUserLeaveHint' in main_activity
+        and 'controlsVisible && !channelPickerOpen && !inPictureInPicture' in player
+        and 'SCREEN_ORIENTATION_UNSPECIFIED' in main_activity,
+    'tela grande redimensionavel sem forcar orientacao':
+        'android:resizeableActivity="true"' in manifest
+        and 'smallestScreenWidthDp >= 600' in player
+        and 'if (!isTv && !largeScreen)' in player,
+    'jniLibs nao comprimidas + extractNativeLibs desligado':
+        'useLegacyPackaging = false' in build
+        and 'android:extractNativeLibs="false"' in manifest,
+    'fragment antigo elevado por constraint se entrar transitiva':
+        'dependencyConstraints' in build
+        and 'androidx.fragment:fragment:1.8.9' in build,
+    'R8 reducao otimizada de recursos':
+        'android.r8.optimizedResourceShrinking=true' in gradle_props
+        and 'isMinifyEnabled = true' in build and 'isShrinkResources = true' in build,
+    'progresso gravado a cada 5s no loop, nao a cada 500ms':
+        '++progressTicks >= 10' in player,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

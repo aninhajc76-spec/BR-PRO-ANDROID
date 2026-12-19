@@ -7,8 +7,9 @@
     <application
         android:allowBackup="false"
         android:banner="@drawable/brpro_tv_banner"
-        android:icon="@drawable/brpro_launcher_icon"
-        android:roundIcon="@drawable/brpro_launcher_icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:extractNativeLibs="false"
         android:label="BR PRO"
         android:theme="@style/AppTheme.Starting"
         android:usesCleartextTraffic="true">
@@ -26,6 +27,8 @@
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:exported="true">
 
             <intent-filter>

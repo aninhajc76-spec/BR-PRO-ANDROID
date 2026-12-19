@@ -1,6 +1,7 @@
 package com.viraplay.player
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +46,8 @@ internal fun LiveChannelPicker(
     var revision by remember { mutableIntStateOf(0) }
     var limit by remember(category) { mutableIntStateOf(300) }
     var headerFocused by remember { mutableStateOf(false) }
+    var prevArrowFocused by remember { mutableStateOf(false) }
+    var nextArrowFocused by remember { mutableStateOf(false) }
     val headerFocus = remember { FocusRequester() }
     val firstFocus = remember { FocusRequester() }
     val state = rememberLazyListState()
@@ -95,7 +98,7 @@ internal fun LiveChannelPicker(
         Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("CANAIS AO VIVO", color = VpCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { move(-1) }, enabled = !loading, modifier = Modifier.size(36.dp)) { Text("‹", fontSize = 20.sp) }
+                IconButton(onClick = { move(-1) }, enabled = !loading, modifier = Modifier.size(40.dp).onFocusChanged { prevArrowFocused = it.isFocused }.background(if (prevArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("‹", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
                 OutlinedButton(onClick = { enterChannels() },
                     modifier = Modifier.weight(1f).focusRequester(headerFocus).onFocusChanged { headerFocused = it.isFocused }
                         .onPreviewKeyEvent { e ->
@@ -109,7 +112,7 @@ internal fun LiveChannelPicker(
                     contentPadding = PaddingValues(6.dp)) {
                     Text(categories.firstOrNull { it.id == category }?.name ?: "Categorias", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { move(1) }, enabled = !loading, modifier = Modifier.size(36.dp)) { Text("›", fontSize = 20.sp) }
+                IconButton(onClick = { move(1) }, enabled = !loading, modifier = Modifier.size(40.dp).onFocusChanged { nextArrowFocused = it.isFocused }.background(if (nextArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("›", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
             }
             Text(if (refreshing) "Carregando canais…" else "${channels.size} canais carregados", color = VpMuted, fontSize = 10.sp)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

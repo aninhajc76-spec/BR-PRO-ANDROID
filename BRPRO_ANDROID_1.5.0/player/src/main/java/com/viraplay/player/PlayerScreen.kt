@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -203,6 +204,10 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    // Tela grande (tablet/dobravel): nao forcar orientacao no player.
+    // smallestScreenWidthDp nao muda ao girar, entao a decisao e estavel.
+    val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val inPictureInPicture = BrProPictureInPicture.inPictureInPicture
     val identity = remember { DeviceIdentity(context) }
     val prefs = remember { PlaybackPreferences(context) }
     val bandwidthMeter = remember { DefaultBandwidthMeter.getSingletonInstance(context) }
@@ -635,7 +640,7 @@ fun PlayerScreen(
     }
 
     fun rotate() {
-        if (isTv) return
+        if (isTv || inPictureInPicture) return
 
         rotationIndex = (rotationIndex + 1) % 3
         activity?.requestedOrientation = when (rotationIndex) {
@@ -650,6 +655,19 @@ fun PlayerScreen(
         else { persistProgress(); onBack() }
     }
 
+    // Picture-in-picture isolado: so reproducao em tela cheia tocando no
+    // celular/tablet. TV, previa da home, pausa, erro e seletores abertos
+    // nunca entram. Ao sair do player, a elegibilidade cai.
+    val pictureInPictureEligible = !isTv && isPlaying && !buffering && error == null &&
+        !channelPickerOpen && !audioPickerOpen
+    DisposableEffect(pictureInPictureEligible) {
+        (activity as? MainActivity)
+            ?.updatePictureInPictureEligibility(pictureInPictureEligible)
+        onDispose {
+            (activity as? MainActivity)?.updatePictureInPictureEligibility(false)
+        }
+    }
+
     LaunchedEffect(Unit) {
         activity?.let { act ->
             WindowCompat.setDecorFitsSystemWindows(act.window, false)
@@ -660,7 +678,7 @@ fun PlayerScreen(
             }
         }
 
-        if (!isTv) {
+        if (!isTv && !largeScreen) {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
@@ -766,6 +784,7 @@ fun PlayerScreen(
 
     LaunchedEffect(currentItem.itemKey, compatMode) {
         playbackClock.reset()
+        var progressTicks = 0
         while (true) {
             val realPosition: Long
             if (compatMode) {
@@ -787,7 +806,13 @@ fun PlayerScreen(
             } else {
                 playbackClock.displayPosition(realPosition, isPlaying, System.currentTimeMillis())
             }
-            if (currentItem.type != ContentType.LIVE) persistProgress()
+            // Gravar progresso a cada 5s (nao a cada 500ms): menos escrita
+            // em disco na TV/celular. Voltar, trocar e sair do player
+            // continuam gravando na hora nos pontos existentes.
+            if (currentItem.type != ContentType.LIVE && ++progressTicks >= 10) {
+                progressTicks = 0
+                persistProgress()
+            }
             delay(500)
         }
     }
@@ -885,7 +910,7 @@ fun PlayerScreen(
                 .focusRequester(videoFocus)
                 .pointerInput(currentItem.itemKey) {
                     detectTapGestures(
-                        onTap = { if (!channelPickerOpen) controlsVisible = !controlsVisible },
+                        onTap = { if (!channelPickerOpen && !inPictureInPicture) controlsVisible = !controlsVisible },
                         onDoubleTap = {
                             if (currentItem.type != ContentType.LIVE) {
                                 if (compatMode) {
@@ -1039,7 +1064,7 @@ fun PlayerScreen(
             }
 
             AnimatedVisibility(
-                visible = controlsVisible && !channelPickerOpen,
+                visible = controlsVisible && !channelPickerOpen && !inPictureInPicture,
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 Surface(
@@ -1282,7 +1307,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (buffering && error == null && !channelPickerOpen) {
+            if (buffering && error == null && !channelPickerOpen && !inPictureInPicture) {
                 Column(
                     Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -1296,7 +1321,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (scrubDirection != 0) {
+            if (scrubDirection != 0 && !inPictureInPicture) {
                 Surface(
                     color = Color.Black.copy(alpha = .72f),
                     shape = RoundedCornerShape(16.dp),
@@ -1319,7 +1344,7 @@ fun PlayerScreen(
                 if (shouldShowNextEpisodeCard(
                         currentPositionMs, durationMs, hasNext = true,
                         dismissed = nextCardDismissed
-                    ) && !channelPickerOpen
+                    ) && !channelPickerOpen && !inPictureInPicture
                 ) {
                     val remainingSeconds = ((durationMs - currentPositionMs) / 1000L).coerceAtLeast(0L)
                     Card(
@@ -1359,7 +1384,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (channelPickerOpen && currentItem.type == ContentType.LIVE) {
+            if (channelPickerOpen && currentItem.type == ContentType.LIVE && !inPictureInPicture) {
                 LiveChannelPicker(
                     db = db, current = currentItem, grouped = prefs.groupChannels,
                     loading = pendingChannel != null, error = channelPickerError,
@@ -1384,7 +1409,7 @@ fun PlayerScreen(
                 )
             }
 
-            if (audioPickerOpen) {
+            if (audioPickerOpen && !inPictureInPicture) {
                 val audioOptions = if (compatMode) emptyList() else audioChoices(player.currentTracks).filter { it.supported }
                 val vlcOptions = if (compatMode) compatEngine.audioTracks() else emptyList()
                 AlertDialog(
@@ -1461,7 +1486,7 @@ fun PlayerScreen(
                 )
             }
 
-            error?.let { message ->
+            if (!inPictureInPicture) error?.let { message ->
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = Color.Black.copy(alpha = 0.90f)
