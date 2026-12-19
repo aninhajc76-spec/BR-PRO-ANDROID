@@ -108,7 +108,7 @@ dependencies {
     // declara fragment. A constraint so eleva a versao se alguma
     // dependencia transitiva trouxer fragment antigo; sem transitiva,
     // nada e adicionado ao app.
-    dependencyConstraints {
+    constraints {
         implementation("androidx.fragment:fragment:1.8.9")
     }
 

@@ -139,7 +139,8 @@ gates = {
         'useLegacyPackaging = false' in build
         and 'android:extractNativeLibs="false"' in manifest,
     'fragment antigo elevado por constraint se entrar transitiva':
-        'dependencyConstraints' in build
+        'constraints {' in build
+        and 'dependencyConstraints' not in build
         and 'androidx.fragment:fragment:1.8.9' in build,
     'R8 reducao otimizada de recursos':
         'android.r8.optimizedResourceShrinking=true' in gradle_props
