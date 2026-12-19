@@ -1312,7 +1312,7 @@ fun PlayerScreen(
                     Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    CircularProgressIndicator(color = VpCyan)
+                    BrProLoadingRing(size = 64.dp)
                     Spacer(Modifier.height(10.dp))
                     Text(
                         tr("Carregando...", "Loading...", "Cargando..."),

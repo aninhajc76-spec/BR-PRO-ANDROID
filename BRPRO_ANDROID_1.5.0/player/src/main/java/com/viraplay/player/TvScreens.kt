@@ -1099,11 +1099,7 @@ private fun TvLivePreview(
 
             if (epgLoading) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        color = VpCyan,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    BrProLoadingRing(size = 18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(tr("Carregando programação...", "Loading programming...", "Cargando programación..."), color = VpMuted, fontSize = 11.sp)
                 }
@@ -1281,7 +1277,7 @@ private fun TvVod(
 
         if (list.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = VpCyan)
+                BrProLoadingRing(size = 64.dp)
             }
         } else {
             LazyVerticalGrid(

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -190,7 +189,7 @@ fun LivePreviewPlayer(
                 Modifier.align(Alignment.Center).padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CircularProgressIndicator(color = VpCyan)
+                BrProLoadingRing(size = 44.dp)
                 Spacer(Modifier.height(8.dp))
                 Text(tr("Carregando prévia...", "Loading preview...", "Cargando vista previa..."), color = Color.White, fontSize = 11.sp)
             }

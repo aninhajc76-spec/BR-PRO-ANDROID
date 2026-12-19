@@ -171,6 +171,13 @@ gates = {
         and 'BrProLoadingRing(size = 72.dp)' in app
         and 'BrProLoadingRing(size = 54.dp)' in splash
         and 'Autenticando sua conta...' in app,
+    'carregamento novo em episodios/player/previa/grade (sem spinner antigo)':
+        'CircularProgressIndicator' not in all_kt
+        and 'BrProLoadingRing' in read('SeriesDetailScreen.kt')
+        and 'BrProLoadingBar' in read('SeriesDetailScreen.kt'),
+    'serie mesma tela capa+temporadas+episodios, OK direto':
+        'EpisodesPane(' in read('SeriesDetailScreen.kt')
+        and 'onPlay(episode)' in read('SeriesDetailScreen.kt'),
     'menu celular fundo limpo indicador vermelho': 'NavigationBar(containerColor = Color(0xFF02040A)' in mobile
         and 'indicatorColor = VpCyan.copy(alpha = 0.28f)' in mobile
         and '0xFF071B35' not in mobile,

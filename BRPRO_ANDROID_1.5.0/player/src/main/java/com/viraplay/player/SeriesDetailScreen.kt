@@ -217,8 +217,11 @@ private fun EpisodesPane(
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = VpCyan)
-                    Spacer(Modifier.height(10.dp))
+                    // Carregamento novo Samsung/Roku ao buscar episodios.
+                    BrProLoadingRing(size = 64.dp)
+                    Spacer(Modifier.height(14.dp))
+                    BrProLoadingBar(Modifier.width(180.dp))
+                    Spacer(Modifier.height(12.dp))
                     Text(tr("Carregando episódios...", "Loading episodes...", "Cargando episodios..."), color = VpMuted)
                 }
             }
