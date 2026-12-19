@@ -160,6 +160,7 @@ private fun MobileHome(
     var continueItems by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var movies by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var series by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var live by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
 
     LaunchedEffect(catalogVersion, adultUnlocked) {
         withContext(Dispatchers.IO) {
@@ -169,6 +170,7 @@ private fun MobileHome(
             continueItems = clean(db.continueWatching(20))
             movies = clean(db.query(ContentType.MOVIE, limit = 60))
             series = clean(db.query(ContentType.SERIES, limit = 60))
+            live = clean(db.query(ContentType.LIVE, limit = 60))
         }
     }
 
@@ -346,13 +348,20 @@ private fun MobileHome(
             }
         }
         if (movies.isNotEmpty()) item {
-            PremiumContentStrip("Filmes para você", "Explore o catálogo", movies, onOpen) {
+            PremiumContentStrip(tr("Filmes em alta", "Trending movies", "Películas destacadas"), tr("Explore o catálogo", "Explore the catalog", "Explora el catálogo"), movies, onOpen) {
                 db.toggleFavorite(it.itemKey)
                 onChanged()
             }
         }
         if (series.isNotEmpty()) item {
-            PremiumContentStrip("Séries em destaque", "Maratone seus episódios", series, onOpen) {
+            PremiumContentStrip(tr("Séries em destaque", "Featured series", "Series destacadas"), tr("Maratone seus episódios", "Binge your episodes", "Maratona tus episodios"), series, onOpen) {
+                db.toggleFavorite(it.itemKey)
+                onChanged()
+            }
+        }
+
+        if (live.isNotEmpty()) item {
+            PremiumContentStrip(tr("TV ao Vivo", "Live TV", "TV en vivo"), tr("Canais da sua lista", "Channels from your playlist", "Canales de tu lista"), live, onOpen) {
                 db.toggleFavorite(it.itemKey)
                 onChanged()
             }

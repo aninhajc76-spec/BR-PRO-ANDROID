@@ -45,13 +45,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private data class TvHomeCounts(
-    val continueWatching: Int,
-    val live: Int,
-    val movies: Int,
-    val series: Int
-)
-
 private data class TvVodLoad(
     val categories: List<CategoryEntry>,
     val total: Int,
@@ -177,15 +170,11 @@ private fun TvHome(
     onSupport: () -> Unit,
     onSettings: () -> Unit
 ) {
-    fun readCounts() = TvHomeCounts(
-        continueWatching = db.continueWatching(100).size,
-        live = db.count(ContentType.LIVE),
-        movies = db.count(ContentType.MOVIE),
-        series = db.count(ContentType.SERIES)
-    )
-
-    // Contagens do catálogo são carregadas em IO no LaunchedEffect abaixo.
-    var counts by remember { mutableStateOf(TvHomeCounts(0, 0, 0, 0)) }
+    // Fileiras da home no padrao Samsung final/Roku: titulos reais do
+    // catalogo ja carregado, sem pedidos novos nem caixas de contagem.
+    var movieRow by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var seriesRow by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var liveRow by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var featured by remember { mutableStateOf<CatalogItem?>(null) }
     var heroPool by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var heroIndex by remember { mutableIntStateOf(0) }
@@ -201,7 +190,6 @@ private fun TvHome(
 
     LaunchedEffect(version) {
         withContext(Dispatchers.IO) {
-            counts = readCounts()
             // Featured and recent content must not reveal protected titles or artwork.
             continueItems = db.continueWatching(30).filterNot(::isAdultContent).take(10)
             // Capas de destaque trocando no hero, como no Samsung final:
@@ -210,6 +198,10 @@ private fun TvHome(
                 .filter { !isAdultContent(it) && (!it.backdrop.isNullOrBlank() || !it.image.isNullOrBlank()) }
             val series = db.query(ContentType.SERIES, limit = 120)
                 .filter { !isAdultContent(it) && (!it.backdrop.isNullOrBlank() || !it.image.isNullOrBlank()) }
+            movieRow = movies.take(12)
+            seriesRow = series.take(12)
+            liveRow = db.query(ContentType.LIVE, limit = 60)
+                .filterNot(::isAdultContent).take(12)
             heroPool = (movies.shuffled().take(6) + series.shuffled().take(4))
                 .distinctBy { it.itemKey }
                 .ifEmpty { continueItems.take(1) }
@@ -301,12 +293,17 @@ private fun TvHome(
             }
         }
 
-        Column(
+        // Hero menor + fileiras rolando na vertical, igual Samsung/Roku:
+        // foco desce hero -> Continuar -> Filmes -> Series -> TV ao Vivo
+        // e volta ao menu pela esquerda, sem prender.
+        LazyColumn(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+          item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text(tr("Bem-vindo ao BR PRO", "Welcome to BR PRO", "Bienvenido a BR PRO"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
@@ -316,13 +313,14 @@ private fun TvHome(
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Ajustes", tint = Color.White) }
             }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Hero principal, com backdrop real do catálogo quando disponível.
+          }
+          item {
+            // Hero de destaque menor (padrao Samsung 270/1080, Roku
+            // 180/720), backdrop real trocando a cada 6s.
             FocusTile(
                 onClick = { featured?.let(onOpen) ?: onSection(MainSection.MOVIES) },
-                modifier = Modifier.fillMaxWidth().weight(1f)
+                modifier = Modifier.fillMaxWidth().height(150.dp)
+                    .focusRequester(homeContentFocus)
                     .onFocusChanged { heroFocused = it.hasFocus }
             ) {
                 Box(Modifier.fillMaxSize()) {
@@ -373,21 +371,16 @@ private fun TvHome(
                         Text(
                             featured?.name ?: tr("Seu conteúdo em uma experiência premium", "Your content in a premium experience", "Tu contenido en una experiencia premium"),
                             color = Color.White,
-                            fontSize = 30.sp,
+                            fontSize = 25.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        featured?.plot?.takeIf { it.isNotBlank() }?.let {
-                            Text(
-                                it,
-                                color = Color.White.copy(alpha = .76f),
-                                fontSize = 11.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 7.dp)
-                            )
-                        }
+                        Text(
+                            tr("Filmes • Séries • TV ao Vivo", "Movies • Series • Live TV", "Películas • Series • TV en vivo"),
+                            color = Color(0xFFA9B7CC), fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 5.dp)
+                        )
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Surface(color = Color(0xFFF3152B), shape = RoundedCornerShape(9.dp)) {
@@ -417,35 +410,106 @@ private fun TvHome(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+          }
+          if (continueItems.isNotEmpty()) item {
+            TvHomeRow(
+                title = tr("Continuar assistindo", "Continue watching", "Seguir viendo"),
+                items = continueItems.take(10),
+                landscape = true,
+                onSeeAll = onContinue,
+                onOpen = onOpen
+            )
+          }
+          if (movieRow.isNotEmpty()) item {
+            TvHomeRow(
+                title = tr("Filmes em alta", "Trending movies", "Películas destacadas"),
+                items = movieRow,
+                landscape = false,
+                onSeeAll = { onSection(MainSection.MOVIES) },
+                onOpen = onOpen
+            )
+          }
+          if (seriesRow.isNotEmpty()) item {
+            TvHomeRow(
+                title = tr("Séries em destaque", "Featured series", "Series destacadas"),
+                items = seriesRow,
+                landscape = false,
+                onSeeAll = { onSection(MainSection.SERIES) },
+                onOpen = onOpen
+            )
+          }
+          if (liveRow.isNotEmpty()) item {
+            TvHomeRow(
+                title = tr("TV ao Vivo", "Live TV", "TV en vivo"),
+                items = liveRow,
+                landscape = true,
+                onSeeAll = { onSection(MainSection.LIVE) },
+                onOpen = onOpen
+            )
+          }
+        }
+    }
+}
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(4.dp).height(18.dp).background(VpCyan, RoundedCornerShape(3.dp)))
-                Spacer(Modifier.width(9.dp))
+@Composable
+private fun TvHomeRow(
+    title: String,
+    items: List<CatalogItem>,
+    landscape: Boolean,
+    onSeeAll: () -> Unit,
+    onOpen: (CatalogItem) -> Unit
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).height(18.dp).background(Color(0xFFFF3045), RoundedCornerShape(3.dp)))
+            Spacer(Modifier.width(9.dp))
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.weight(1f))
+            FocusTile(onClick = onSeeAll) {
                 Text(
-                    tr("Continuar assistindo", "Continue watching", "Seguir viendo"),
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
+                    tr("Ver todos ›", "See all ›", "Ver todos ›"),
+                    color = VpMuted, fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
-            Spacer(Modifier.height(8.dp))
-
-            if (continueItems.isEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(108.dp)) {
-                    PremiumActionCard(tr("Ao vivo", "Live TV", "TV en vivo"), "${counts.live} " + tr("canais", "channels", "canales"), Modifier.weight(1f).focusRequester(homeContentFocus)) { onSection(MainSection.LIVE) }
-                    PremiumActionCard(tr("Filmes", "Movies", "Películas"), "${counts.movies} " + tr("disponíveis", "available", "disponibles"), Modifier.weight(1f)) { onSection(MainSection.MOVIES) }
-                    PremiumActionCard(tr("Séries", "Series", "Series"), "${counts.series} " + tr("disponíveis", "available", "disponibles"), Modifier.weight(1f)) { onSection(MainSection.SERIES) }
-                    PremiumActionCard(tr("Favoritos", "Favorites", "Favoritos"), tr("Acesso rápido", "Quick access", "Acceso rápido"), Modifier.weight(1f)) { onSection(MainSection.FAVORITES) }
-                }
-            } else {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(145.dp)
-                ) {
-                    items(continueItems.take(6), key = { it.itemKey }) { item ->
-                        TvLandscapeCard(item = item, onClick = { onOpen(item) }, modifier = if (item.itemKey == continueItems.firstOrNull()?.itemKey) Modifier.focusRequester(homeContentFocus) else Modifier)
-                    }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().height(if (landscape) 92.dp else 112.dp)
+        ) {
+            items(items, key = { it.itemKey }) { item ->
+                if (landscape) {
+                    TvLandscapeCard(item = item, onClick = { onOpen(item) })
+                } else {
+                    TvPosterCard(item = item, onClick = { onOpen(item) })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TvPosterCard(item: CatalogItem, onClick: () -> Unit) {
+    FocusTile(onClick = onClick, modifier = Modifier.width(76.dp).fillMaxHeight()) {
+        Box(Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = item.image ?: item.backdrop,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .92f)))
+                )
+            )
+            Text(
+                item.name,
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 9.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+            )
         }
     }
 }
@@ -480,7 +544,7 @@ private fun TvSideRailButton(
 
 @Composable
 private fun TvLandscapeCard(item: CatalogItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FocusTile(onClick = onClick, modifier = modifier.width(245.dp).fillMaxHeight()) {
+    FocusTile(onClick = onClick, modifier = modifier.width(164.dp).fillMaxHeight()) {
         Box(Modifier.fillMaxSize()) {
             AsyncImage(
                 model = item.backdrop ?: item.image,
@@ -493,6 +557,14 @@ private fun TvLandscapeCard(item: CatalogItem, onClick: () -> Unit, modifier: Mo
                     Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .92f)))
                 )
             )
+            if (item.type == ContentType.LIVE) {
+                Surface(
+                    color = Color(0xFFF01429), shape = RoundedCornerShape(5.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                ) {
+                    Text(tr("AO VIVO", "LIVE", "EN VIVO"), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                }
+            }
             Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                 Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -501,105 +573,6 @@ private fun TvLandscapeCard(item: CatalogItem, onClick: () -> Unit, modifier: Mo
                     fontSize = 8.sp,
                     maxLines = 1
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PremiumHomeCard(
-    title: String,
-    value: String,
-    subtitle: String,
-    icon: ImageVector,
-    modifier: Modifier,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    FocusTile(onClick = onClick, modifier = modifier.fillMaxHeight()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            accent.copy(alpha = .16f),
-                            Color(0xFF0A1728),
-                            Color(0xFF07111F)
-                        )
-                    )
-                )
-                .padding(17.dp)
-        ) {
-            Surface(
-                color = accent.copy(alpha = .16f),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    accent.copy(alpha = .24f)
-                ),
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) {
-                Box(
-                    Modifier.size(42.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accent,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
-            Column(Modifier.align(Alignment.BottomStart)) {
-                Text(
-                    title,
-                    color = accent,
-                    fontSize = 9.sp,
-                    letterSpacing = .6.sp,
-                    fontWeight = FontWeight.Black
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    value,
-                    color = Color.White,
-                    fontSize = if (value.length > 4) 22.sp else 29.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1
-                )
-                Text(subtitle, color = VpMuted, fontSize = 9.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PremiumActionCard(
-    title: String,
-    subtitle: String,
-    modifier: Modifier,
-    onClick: () -> Unit
-) {
-    FocusTile(onClick = onClick, modifier = modifier.fillMaxHeight()) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .background(Color(0xFF07111E))
-                .padding(horizontal = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height(32.dp)
-                    .background(VpCyan, RoundedCornerShape(50))
-            )
-            Spacer(Modifier.width(11.dp))
-            Column {
-                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                Text(subtitle, color = VpMuted, fontSize = 11.sp, maxLines = 1)
             }
         }
     }

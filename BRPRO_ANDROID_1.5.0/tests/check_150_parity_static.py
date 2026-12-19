@@ -178,6 +178,21 @@ gates = {
     'serie mesma tela capa+temporadas+episodios, OK direto':
         'EpisodesPane(' in read('SeriesDetailScreen.kt')
         and 'onPlay(episode)' in read('SeriesDetailScreen.kt'),
+    'home TV hero menor + fileiras Samsung/Roku sem caixas de contagem':
+        'height(150.dp)' in tv and 'TvHomeRow(' in tv
+        and 'Filmes em alta' in tv and 'Séries em destaque' in tv
+        and 'TV ao Vivo' in tv and 'Ver todos' in tv
+        and 'PremiumActionCard' not in tv and 'TvHomeCounts' not in tv
+        and 'movieRow = movies.take(12)' in tv and 'liveRow' in tv,
+    'home celular fileiras filmes/series/ao vivo':
+        'Filmes em alta' in mobile and 'TV ao Vivo' in mobile
+        and 'db.query(ContentType.LIVE, limit = 60)' in mobile,
+    'serie TV banner topo + temporadas + grade 2 colunas Samsung/Roku':
+        'SeriesBanner(' in read('SeriesDetailScreen.kt')
+        and 'GridCells.Fixed(2)' in read('SeriesDetailScreen.kt')
+        and 'TEMPORADAS' in read('SeriesDetailScreen.kt')
+        and 'Voltar às séries' in read('SeriesDetailScreen.kt')
+        and 'SeriesInfoPane' not in read('SeriesDetailScreen.kt'),
     'menu TV compacto em 540dp sem cortar vencimento/BR-EN':
         'compactRail' in tv and 'screenHeightDp <= 600' in tv,
     'menu celular fundo limpo indicador vermelho': 'NavigationBar(containerColor = Color(0xFF02040A)' in mobile

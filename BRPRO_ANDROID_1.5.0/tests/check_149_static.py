@@ -9,7 +9,7 @@ gates={
  'identidade/versionamento': 'applicationId = "com.brpro.android"' in build and 'minSdk = 24' in build and '?: 20' in build and '?: "1.5.0"' in build,
  'formula de assinatura existente': all(x in build for x in ('BRPRO_KEYSTORE_PATH','BRPRO_STORE_PASSWORD','BRPRO_KEY_ALIAS','BRPRO_KEY_PASSWORD')),
  'favoritos: clique/pressão longa': 'combinedClickable(onClick = onClick, onLongClick = toggle' in common and 'clickable(enabled = toggle != null)' in common and 'clickable(onClick = toggle)' in common,
- 'visual e foco home': 'homeContentFocus.requestFocus()' in tv and 'height(145.dp)' in tv,
+ 'visual e foco home': 'homeContentFocus.requestFocus()' in tv and 'height(150.dp)' in tv and 'TvHomeRow(' in tv,
  'categorias no player': all(x in picker for x in ('Key.DirectionLeft','Key.DirectionRight','Key.DirectionDown','up = headerFocus')),
  'seleção mantém resolução e player': 'BrProPanel.playbackUrl(active, target, prefs.liveFormat)' in player and 'play(resolved)' in player and 'onCatalogChanged = { catalogVersion++ }' in app,
  'demo local': 'BRPRO_LOCAL_DEMO' in app and 'android.resource://' in player and (root/'player/src/main/res/raw/nature_demo.mp4').is_file(),

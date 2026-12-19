@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -37,6 +41,8 @@ fun SeriesDetailScreen(
     var episodes by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var selectedSeason by remember { mutableStateOf<Int?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
+    var isFavorite by remember { mutableStateOf(parent.favorite) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(parent.itemKey, refreshToken) {
         loading = true
@@ -64,15 +70,24 @@ fun SeriesDetailScreen(
 
     Surface(color = VpBg, modifier = Modifier.fillMaxSize()) {
         if (isTv) {
-            Row(Modifier.fillMaxSize().padding(30.dp)) {
-                SeriesInfoPane(
+            // Padrao Samsung final/Roku: banner horizontal no topo
+            // (capa + tag SERIE + titulo + sinopse), temporadas entre
+            // o banner e os episodios, episodios em grade de 2 colunas.
+            Column(Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 20.dp)) {
+                SeriesBanner(
                     parent = parent,
                     continueEpisode = continueEpisode,
+                    isFavorite = isFavorite,
                     onBack = onBack,
                     onContinue = { continueEpisode?.let(onPlay) },
-                    modifier = Modifier.width(330.dp).fillMaxHeight()
+                    onFavorite = {
+                        scope.launch {
+                            isFavorite = withContext(Dispatchers.IO) { db.toggleFavorite(parent.itemKey) }
+                            onChanged()
+                        }
+                    }
                 )
-                Spacer(Modifier.width(22.dp))
+                Spacer(Modifier.height(14.dp))
                 EpisodesPane(
                     loading = loading,
                     error = error,
@@ -82,6 +97,7 @@ fun SeriesDetailScreen(
                     episodes = visibleEpisodes,
                     onPlay = onPlay,
                     onRetry = { refreshToken += 1 },
+                    grid = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -146,42 +162,56 @@ fun SeriesDetailScreen(
 }
 
 @Composable
-private fun SeriesInfoPane(
+private fun SeriesBanner(
     parent: CatalogItem,
     continueEpisode: CatalogItem?,
+    isFavorite: Boolean,
     onBack: () -> Unit,
     onContinue: () -> Unit,
-    modifier: Modifier
+    onFavorite: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = VpPanel),
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Voltar", "Back", "Volver")) }
-            Spacer(Modifier.height(14.dp))
-            AsyncImage(
-                model = parent.image,
-                contentDescription = parent.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(300.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(parent.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            parent.rating?.let { Text(tr("Nota", "Rating", "Nota") + " $it", color = VpCyan, fontSize = 12.sp) }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                parent.plot.orEmpty().ifBlank { "Série disponível na sua lista." },
-                color = VpMuted,
-                fontSize = 12.sp,
-                maxLines = 8,
-                overflow = TextOverflow.Ellipsis
-            )
-            continueEpisode?.let { episode ->
-                Spacer(Modifier.height(14.dp))
-                Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                    Text(tr("Continuar", "Continue", "Continuar") + " T${episode.season ?: 1} E${episode.episode ?: 1}")
+    Column {
+        OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = onBack) {
+            Text("‹ " + tr("Voltar às séries", "Back to series", "Volver a series"))
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF091221)),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(Modifier.padding(16.dp)) {
+                AsyncImage(
+                    model = parent.image,
+                    contentDescription = parent.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(96.dp).height(140.dp)
+                )
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Surface(color = Color(0xFFFF3045).copy(alpha = .14f), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF3045)), shape = RoundedCornerShape(50)) {
+                        Text(tr("SÉRIE", "SERIES", "SERIE"), color = Color(0xFFFF7586), fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    Text(parent.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    parent.rating?.let { Text(tr("Nota", "Rating", "Nota") + " $it", color = VpCyan, fontSize = 11.sp) }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        parent.plot.orEmpty().ifBlank { tr("Selecione uma temporada e depois escolha o episódio que deseja assistir.", "Select a season and then choose the episode you want to watch.", "Selecciona una temporada y luego elige el episodio que quieres ver.") },
+                        color = VpMuted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        continueEpisode?.let { episode ->
+                            Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = onContinue) {
+                                Text(tr("Continuar", "Continue", "Continuar") + " T${episode.season ?: 1} E${episode.episode ?: 1}")
+                            }
+                        }
+                        OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)), shape = RoundedCornerShape(9.dp), onClick = onFavorite) {
+                            Text(if (isFavorite) "★ " + tr("Remover dos favoritos", "Remove from favorites", "Quitar de favoritos") else "☆ " + tr("Adicionar aos favoritos", "Add to favorites", "Añadir a favoritos"))
+                        }
+                    }
                 }
             }
         }
@@ -198,10 +228,15 @@ private fun EpisodesPane(
     episodes: List<CatalogItem>,
     onPlay: (CatalogItem) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    grid: Boolean = false
 ) {
     Column(modifier) {
         if (seasons.isNotEmpty()) {
+            if (grid) {
+                Text(tr("TEMPORADAS", "SEASONS", "TEMPORADAS"), color = Color(0xFF9CBAD6), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasons) { season ->
                     if (season == selectedSeason) {
@@ -238,13 +273,28 @@ private fun EpisodesPane(
                 Text(tr("Nenhum episódio encontrado.", "No episodes found.", "No se encontraron episodios."), color = VpMuted)
             }
 
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 20.dp)
-            ) {
-                items(episodes, key = { it.itemKey }) { episode ->
-                    EpisodeRow(episode) { onPlay(episode) }
+            else -> if (grid) {
+                // Grade de 2 colunas igual Samsung/Roku.
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 20.dp)
+                ) {
+                    gridItems(episodes, key = { it.itemKey }) { episode ->
+                        EpisodeRow(episode) { onPlay(episode) }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 20.dp)
+                ) {
+                    items(episodes, key = { it.itemKey }) { episode ->
+                        EpisodeRow(episode) { onPlay(episode) }
+                    }
                 }
             }
         }
@@ -258,10 +308,10 @@ private fun EpisodeRow(item: CatalogItem, onClick: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(color = VpPanelAlt, shape = RoundedCornerShape(10.dp)) {
+            Surface(color = Color(0xFF101C30), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)), shape = RoundedCornerShape(10.dp)) {
                 Text(
-                    "T${item.season ?: 1} E${item.episode ?: 1}",
-                    color = VpCyan,
+                    "E${item.episode ?: 1}",
+                    color = Color(0xFFFF5149),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
@@ -272,10 +322,10 @@ private fun EpisodeRow(item: CatalogItem, onClick: () -> Unit) {
                 when {
                     item.watched -> Text(tr("Assistido", "Watched", "Visto"), color = VpGreen, fontSize = 10.sp)
                     item.progressMs > 30_000L -> Text(tr("Continuar em", "Continue at", "Continuar en") + " " + formatProgress(item.progressMs), color = VpCyan, fontSize = 10.sp)
-                    else -> Unit
+                    else -> Text(tr("Temporada", "Season", "Temporada") + " ${item.season ?: 1} • " + tr("Reproduzir episódio", "Play episode", "Reproducir episodio"), color = VpMuted, fontSize = 10.sp)
                 }
             }
-            Text(tr("Assistir", "Watch", "Ver"), color = VpMuted, fontSize = 11.sp)
+            Text("▶", color = Color.White, fontSize = 14.sp)
         }
     }
 }
