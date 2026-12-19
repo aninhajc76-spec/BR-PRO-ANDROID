@@ -92,33 +92,24 @@ fun PremiumBackdrop(
 ) {
     // Fundo limpo do Samsung final: azul profundo com brilho vermelho/azul
     // bem sutil nas bordas, sem imagem pesada atras do conteudo.
-    Box(
-        modifier.background(
-            Brush.linearGradient(
-                listOf(
-                    Color(0xFF020714),
-                    Color(0xFF061326),
-                    Color(0xFF0A0A2E),
-                    Color(0xFF030817)
-                )
-            )
-        )
-    ) {
+    // Samsung final: fundo quase preto #020711, brilho azul embaixo e
+    // vermelho no topo bem sutis (nada de azul saturado em degrade).
+    Box(modifier.background(VpBg)) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
-                    listOf(VpPurple.copy(alpha = .16f), Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(0f, 0f),
-                    radius = 900f
+                    listOf(VpPurple.copy(alpha = .10f), Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(0f, 1400f),
+                    radius = 1100f
                 )
             )
         )
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
-                    listOf(VpCyan.copy(alpha = .10f), Color.Transparent),
+                    listOf(VpCyan.copy(alpha = .07f), Color.Transparent),
                     center = androidx.compose.ui.geometry.Offset(2400f, 0f),
-                    radius = 900f
+                    radius = 1000f
                 )
             )
         )
@@ -139,15 +130,17 @@ fun FocusTile(
         label = "vp_focus_scale"
     )
 
+    // Foco igual ao Samsung final: anel branco de 3dp + escala, sem
+    // fundo rosa/roxo lavado. Raio 12dp (nao pilula).
     Surface(
-        color = if (focused) Color(0xFF151447) else Color(0xFF071629),
+        color = if (focused) Color(0xFF0D1B2E) else Color(0xFF071320),
         border = BorderStroke(
-            if (focused) 2.dp else 1.dp,
-            if (focused) VpCyan else VpBorder.copy(alpha = 0.72f)
+            if (focused) 3.dp else 1.dp,
+            if (focused) Color.White else VpBorderSoft
         ),
-        shape = RoundedCornerShape(20.dp),
-        tonalElevation = if (focused) 10.dp else 1.dp,
-        shadowElevation = if (focused) 24.dp else 3.dp,
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = if (focused) 18.dp else 2.dp,
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
@@ -179,12 +172,12 @@ fun PosterCard(
     val toggle: (() -> Unit)? = onFavorite?.let { action ->
         { action(); favorite = !favorite; Toast.makeText(context, if (favorite) "Adicionado aos favoritos" else "Removido dos favoritos", Toast.LENGTH_SHORT).show() }
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(Modifier.width(width).aspectRatio(0.68f)) {
         Box(
             Modifier.fillMaxSize().clip(shape)
                 .background(VpPanel)
-                .border(if (focused) 3.dp else 1.dp, if (focused) VpCyan else VpBorder, shape)
+                .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else VpBorderSoft, shape)
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused?.invoke() }
                 .combinedClickable(onClick = onClick, onLongClick = toggle, onLongClickLabel = "Alternar favorito")
         ) {
@@ -239,17 +232,17 @@ fun LiveRow(
     )
 
     val container = when {
-        focused -> VpCyan.copy(alpha = 0.22f)
-        selected -> VpGreen.copy(alpha = 0.12f)
-        else -> VpPanel
+        focused -> VpCyan.copy(alpha = 0.16f)
+        selected -> VpPanelAlt
+        else -> Color(0xFF071320)
     }
     val borderColor = when {
         focused -> Color.White
-        selected -> VpGreen
-        else -> VpBorder
+        selected -> VpCyan
+        else -> VpBorderSoft
     }
     val borderWidth = when {
-        focused -> 4.dp
+        focused -> 3.dp
         selected -> 2.dp
         else -> 1.dp
     }

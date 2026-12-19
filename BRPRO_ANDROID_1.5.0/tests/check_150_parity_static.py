@@ -19,6 +19,9 @@ build = (root / 'player/build.gradle.kts').read_text()
 gradle_props = (root / 'gradle.properties').read_text()
 main_activity = read('MainActivity.kt')
 picker = read('LiveChannelPicker.kt')
+theme = read('Theme.kt')
+splash = read('StartupSplash.kt')
+styles = (root / 'player/src/main/res/values/styles.xml').read_text()
 res = root / 'player/src/main/res'
 manifest = (root / 'player/src/main/AndroidManifest.xml').read_text()
 all_kt = '\n'.join(p.read_text() for p in list(k.glob('*.kt')) + list(shared.glob('*.kt')))
@@ -140,6 +143,25 @@ gates = {
         and 'isMinifyEnabled = true' in build and 'isShrinkResources = true' in build,
     'progresso gravado a cada 5s no loop, nao a cada 500ms':
         '++progressTicks >= 10' in player,
+    # rodada design TV = Samsung final (18/12/2026, teste na TV do usuario)
+    'tema escuro completo sem dialogo claro': all(x in theme for x in (
+        'surfaceContainerHigh = Color(0xFF0D1B2E)', 'onSurface = Color.White',
+        'surfaceTint = Color(0xFF071321)', 'background = VpBg'))
+        and app.count('containerColor = Color(0xFF07111E)') == 4,
+    'sem flash branco na abertura': '#020711' in styles
+        and 'Color.rgb(2, 7, 17)' in main_activity
+        and '.alpha(exitAlpha.value)' in splash
+        and 'Modifier\n            .fillMaxSize()\n            .alpha(exitAlpha.value)' not in splash,
+    'menu/categoria TV vermelhos Samsung, sem azul saturado': '0xFFEF152B' in tv
+        and '0xFFA81124' in tv and '0xFF3C25A8' not in tv and '0xFF33248B' not in tv
+        and '0xFF071A35' not in tv,
+    'foco TV anel branco raio 12': 'if (focused) Color.White else VpBorderSoft' in common
+        and 'shape = RoundedCornerShape(12.dp)' in common,
+    'vencimento TV legivel inteiro': 'fontSize = 12.sp,\n                            lineHeight = 16.sp' in tv,
+    'PIN traduzido nas configuracoes': 'The PIN is asked when opening a protected category' in app
+        and 'Text("O PIN' not in app,
+    'previa TV placeholder limpo com instrucao OK': 'OK: start preview with sound' in tv
+        and 'alpha = .38f' in tv,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

@@ -55,16 +55,16 @@ fun StartupGate(content: @Composable () -> Unit) {
         finished = true
     }
 
+    // Fundo opaco ate o fim: o fade de saida e so do conteudo, para nao
+    // revelar a janela por baixo (flash branco na abertura da TV).
     Box(
         Modifier
             .fillMaxSize()
-            .alpha(exitAlpha.value)
             .background(
                 Brush.radialGradient(
                     listOf(
-                        Color(0xFF102A5E),
-                        Color(0xFF090B24),
-                        Color(0xFF02040B),
+                        Color(0xFF071629),
+                        Color(0xFF020711),
                         Color.Black
                     )
                 )
@@ -92,7 +92,7 @@ fun StartupGate(content: @Composable () -> Unit) {
         )
 
         // Single centered BR PRO identity. One icon + one title only.
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(exitAlpha.value)) {
             Image(
                 painter = painterResource(R.drawable.brpro_logo_clean),
                 contentDescription = "BR PRO",

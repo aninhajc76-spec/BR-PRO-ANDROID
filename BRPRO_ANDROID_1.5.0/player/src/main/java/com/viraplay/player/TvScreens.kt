@@ -231,18 +231,18 @@ private fun TvHome(
     Row(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF020714), Color(0xFF071A35), Color(0xFF0B092B))
-                )
-            )
+            .background(VpBg)
     ) {
         // Menu lateral: pensado para controle remoto e inspirado no mockup aprovado.
         Column(
             Modifier
                 .width(225.dp)
                 .fillMaxHeight()
-                .background(Color(0xFF040A1C).copy(alpha = .985f))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF02040A), Color(0xFF07020A), Color(0xFF001225))
+                    )
+                )
                 .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             BrandWordmark(large = false)
@@ -270,15 +270,16 @@ private fun TvHome(
                     ),
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                 ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         expiry.warningText?.let { warning ->
-                            Text(warning, color = Color(0xFFFFD54F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(2.dp))
+                            Text(warning, color = Color(0xFFFFD54F), fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 15.sp)
+                            Spacer(Modifier.height(3.dp))
                         }
                         Text(
                             expiry.fixedText,
-                            color = if (expiry.warn) Color(0xFFFFE082) else VpMuted,
-                            fontSize = 10.sp,
+                            color = if (expiry.warn) Color(0xFFFFE082) else Color(0xFFDCE9F7),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -353,13 +354,12 @@ private fun TvHome(
                             .fillMaxWidth(.54f)
                     ) {
                         Surface(
-                            color = VpCyan.copy(alpha = .14f),
-                            shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, VpCyan.copy(alpha = .68f))
+                            color = Color(0xFFF01829),
+                            shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 if (featured?.type == ContentType.LIVE) tr("AO VIVO", "LIVE", "EN VIVO") else tr("DESTAQUE BR PRO", "BR PRO HIGHLIGHT", "DESTACADO BR PRO"),
-                                color = VpCyan,
+                                color = Color.White,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -386,7 +386,7 @@ private fun TvHome(
                         }
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(color = VpPurple, shape = RoundedCornerShape(14.dp)) {
+                            Surface(color = Color(0xFFF3152B), shape = RoundedCornerShape(9.dp)) {
                                 Row(
                                     Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -397,9 +397,9 @@ private fun TvHome(
                                 }
                             }
                             Surface(
-                                color = Color.Black.copy(alpha = .46f),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .18f)),
-                                shape = RoundedCornerShape(14.dp)
+                                color = Color(0xFF111925),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6C7B90)),
+                                shape = RoundedCornerShape(9.dp)
                             ) {
                                 Text(
                                     featured?.categoryName ?: "BR PRO",
@@ -415,10 +415,14 @@ private fun TvHome(
 
             Spacer(Modifier.height(14.dp))
 
-            Text(
-                tr("Continuar assistindo", "Continue watching", "Seguir viendo"),
-                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(4.dp).height(18.dp).background(VpCyan, RoundedCornerShape(3.dp)))
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    tr("Continuar assistindo", "Continue watching", "Seguir viendo"),
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
+                )
+            }
             Spacer(Modifier.height(8.dp))
 
             if (continueItems.isEmpty()) {
@@ -455,15 +459,15 @@ private fun TvSideRailButton(
             Modifier
                 .fillMaxSize()
                 .background(
-                    if (selected) Brush.horizontalGradient(listOf(VpPurple.copy(alpha = .96f), Color(0xFF3C25A8), Color(0xFF132B63)))
+                    if (selected) Brush.horizontalGradient(listOf(Color(0xFFEF152B), Color(0xFF7A0015)))
                     else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                 )
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, label, tint = if (selected) Color.White else VpCyan, modifier = Modifier.size(22.dp))
+            Icon(icon, label, tint = if (selected) Color.White else VpMuted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
-            Text(label, color = Color.White, fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold, fontSize = 12.sp)
+            Text(label, color = if (selected) Color.White else Color(0xFFE8EDF5), fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold, fontSize = 13.sp)
         }
     }
     Spacer(Modifier.height(7.dp))
@@ -577,11 +581,7 @@ private fun PremiumActionCard(
         Row(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF0A182A), Color(0xFF07111F))
-                    )
-                )
+                .background(Color(0xFF07111E))
                 .padding(horizontal = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -589,15 +589,12 @@ private fun PremiumActionCard(
                 Modifier
                     .width(3.dp)
                     .height(32.dp)
-                    .background(
-                        Brush.verticalGradient(listOf(VpCyan, VpPurple)),
-                        RoundedCornerShape(50)
-                    )
+                    .background(VpCyan, RoundedCornerShape(50))
             )
             Spacer(Modifier.width(11.dp))
             Column {
-                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 10.sp)
-                Text(subtitle, color = VpMuted, fontSize = 8.sp, maxLines = 1)
+                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                Text(subtitle, color = VpMuted, fontSize = 11.sp, maxLines = 1)
             }
         }
     }
@@ -661,7 +658,7 @@ private fun TvTopNav(
     onRefresh: () -> Unit
 ) {
     Surface(
-        color = Color(0xFF030817).copy(alpha = .995f),
+        color = VpBg,
         tonalElevation = 10.dp,
         shadowElevation = 14.dp,
         modifier = Modifier.fillMaxWidth()
@@ -697,7 +694,7 @@ private fun TvNavChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Box(
             Modifier.fillMaxSize().background(
-                if (selected) Brush.horizontalGradient(listOf(VpPurple, Color(0xFF4F35E7), Color(0xFF162E67)))
+                if (selected) Brush.horizontalGradient(listOf(Color(0xFFA81124), Color(0xFFFF382F)))
                 else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
             ),
             contentAlignment = Alignment.Center
@@ -706,7 +703,7 @@ private fun TvNavChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 label,
                 color = if (selected) Color.White else Color.White.copy(alpha = .72f),
                 fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
     }
@@ -827,8 +824,8 @@ private fun TvLive(
                 IconButton(onClick = { searchOpen = !searchOpen }) {
                     Icon(
                         if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                        "Pesquisar",
-                        tint = VpCyan
+                        tr("Pesquisar", "Search", "Buscar"),
+                        tint = VpMuted
                     )
                 }
             }
@@ -837,7 +834,7 @@ private fun TvLive(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    label = { Text("Pesquisar") },
+                    label = { Text(tr("Pesquisar", "Search", "Buscar")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -941,7 +938,7 @@ private fun CategoryButton(
             Modifier
                 .fillMaxWidth()
                 .background(
-                    if (selected) Brush.horizontalGradient(listOf(VpPurple.copy(alpha = .90f), Color(0xFF33248B), Color(0xFF0D3552)))
+                    if (selected) Brush.horizontalGradient(listOf(Color(0xFFA81124), Color(0xFFFF382F)))
                     else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -950,7 +947,7 @@ private fun CategoryButton(
             Box(
                 Modifier
                     .size(7.dp)
-                    .background(if (selected) VpCyan else VpBorder, RoundedCornerShape(50))
+                    .background(if (selected) Color.White else VpCyan, RoundedCornerShape(50))
             )
             Spacer(Modifier.width(9.dp))
             Text(
@@ -998,9 +995,9 @@ private fun TvLivePreview(
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF071426)),
-        shape = RoundedCornerShape(18.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, VpCyan.copy(alpha = .34f)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF07111E)),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2A405C)),
         modifier = modifier
     ) {
         Column(Modifier.fillMaxSize().padding(14.dp)) {
@@ -1021,33 +1018,31 @@ private fun TvLivePreview(
                         .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
+                    // Placeholder limpo: logo do canal contida e discreta,
+                    // instrucao em faixa escura embaixo (sem texto sobreposto).
                     if (!item.image.isNullOrBlank()) {
                         AsyncImage(
                             model = item.image,
                             contentDescription = item.name,
                             contentScale = ContentScale.Fit,
-                            alpha = .52f,
-                            modifier = Modifier.fillMaxSize().padding(24.dp)
+                            alpha = .38f,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 72.dp, vertical = 34.dp)
                         )
                     }
 
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = .20f),
-                                    Color.Black.copy(alpha = .78f)
-                                )
-                            )
-                        )
-                    )
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(tr("Prévia do canal", "Channel preview", "Vista previa del canal"), color = VpCyan, fontWeight = FontWeight.Bold)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = .72f))
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    ) {
+                        Text(tr("Prévia do canal", "Channel preview", "Vista previa del canal"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(
                             tr("OK: iniciar prévia com som • OK novamente: tela cheia", "OK: start preview with sound • OK again: fullscreen", "OK: iniciar vista previa con sonido • OK de nuevo: pantalla completa"),
-                            color = Color.White.copy(alpha = .72f),
-                            fontSize = 10.sp
+                            color = VpMuted,
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -1068,23 +1063,38 @@ private fun TvLivePreview(
                     modifier = Modifier.padding(top = 6.dp)
                 ) {
                     items(labels) { q ->
-                        SuggestionChip(onClick = {}, label = { Text(q, fontSize = 9.sp) })
+                        SuggestionChip(
+                            onClick = {},
+                            label = { Text(q, fontSize = 9.sp, color = Color.White) },
+                            colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFF0A1421)),
+                            border = SuggestionChipDefaults.suggestionChipBorder(enabled = true, borderColor = Color(0xFF496079))
+                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onPlay, modifier = Modifier.weight(1f)) {
-                    Text(tr("Assistir", "Watch", "Ver"))
+                Button(
+                    onClick = onPlay,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(tr("Assistir", "Watch", "Ver"), fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = onFavorite) {
+                OutlinedButton(
+                    onClick = onFavorite,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)),
+                    shape = RoundedCornerShape(9.dp)
+                ) {
                     Text(if (item.favorite) tr("Favorito", "Favorite", "Favorito") else "+ " + tr("Favorito", "Favorite", "Favorito"))
                 }
             }
 
             Spacer(Modifier.height(10.dp))
-            Text(tr("Programação", "Programming", "Programación"), color = VpCyan, fontWeight = FontWeight.Bold)
+            Text(tr("Programação", "Programming", "Programación"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(5.dp))
 
             if (epgLoading) {
@@ -1113,9 +1123,9 @@ private fun TvLivePreview(
                     items(epg.withIndex().toList(), key = { it.index }) { (index, program) ->
                         Surface(
                             color = if (index == nowIndex) {
-                                VpGreen.copy(alpha = 0.18f)
+                                VpCyan.copy(alpha = 0.16f)
                             } else {
-                                VpPanelAlt
+                                Color(0xFF0B1523)
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -1130,8 +1140,8 @@ private fun TvLivePreview(
                                 if (program.start.isNotBlank()) {
                                     Text(
                                         "${shortClock(program.start)} - ${shortClock(program.end)}",
-                                        color = VpCyan,
-                                        fontSize = 9.sp
+                                        color = VpGold,
+                                        fontSize = 10.sp
                                     )
                                 }
                                 if (program.description.isNotBlank()) {
@@ -1225,8 +1235,8 @@ private fun TvVod(
                 IconButton(onClick = { searchOpen = !searchOpen }) {
                     Icon(
                         if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                        "Pesquisar",
-                        tint = VpCyan
+                        tr("Pesquisar", "Search", "Buscar"),
+                        tint = VpMuted
                     )
                 }
             }
@@ -1235,7 +1245,7 @@ private fun TvVod(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    label = { Text("Pesquisar") },
+                    label = { Text(tr("Pesquisar", "Search", "Buscar")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1351,7 +1361,7 @@ private fun TvFavorites(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Pesquisar favoritos") },
+                label = { Text(tr("Pesquisar favoritos", "Search favorites", "Buscar favoritos")) },
                 singleLine = true,
                 modifier = Modifier.width(420.dp)
             )

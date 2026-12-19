@@ -88,7 +88,7 @@ fun SeriesDetailScreen(
         } else {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = onBack) { Text(tr("Voltar", "Back", "Volver")) }
+                    OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = onBack) { Text(tr("Voltar", "Back", "Volver")) }
                     Spacer(Modifier.width(12.dp))
                     Text(
                         parent.name,
@@ -120,7 +120,7 @@ fun SeriesDetailScreen(
                         )
                         continueEpisode?.let { episode ->
                             Button(
-                                onClick = { onPlay(episode) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = { onPlay(episode) },
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                             ) {
                                 Text(tr("Continuar", "Continue", "Continuar") + " T${episode.season ?: 1} E${episode.episode ?: 1}")
@@ -159,7 +159,7 @@ private fun SeriesInfoPane(
         modifier = modifier
     ) {
         Column(Modifier.padding(18.dp)) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Voltar", "Back", "Volver")) }
+            OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Voltar", "Back", "Volver")) }
             Spacer(Modifier.height(14.dp))
             AsyncImage(
                 model = parent.image,
@@ -180,7 +180,7 @@ private fun SeriesInfoPane(
             )
             continueEpisode?.let { episode ->
                 Spacer(Modifier.height(14.dp))
-                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Continuar", "Continue", "Continuar") + " T${episode.season ?: 1} E${episode.episode ?: 1}")
                 }
             }
@@ -205,9 +205,9 @@ private fun EpisodesPane(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasons) { season ->
                     if (season == selectedSeason) {
-                        Button(onClick = { onSeason(season) }) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
+                        Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = { onSeason(season) }) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
                     } else {
-                        OutlinedButton(onClick = { onSeason(season) }) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
+                        OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = { onSeason(season) }) { Text(tr("Temporada", "Season", "Temporada") + " $season") }
                     }
                 }
             }
@@ -219,7 +219,7 @@ private fun EpisodesPane(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = VpCyan)
                     Spacer(Modifier.height(10.dp))
-                    Text("Carregando episódios...", color = VpMuted)
+                    Text(tr("Carregando episódios...", "Loading episodes...", "Cargando episodios..."), color = VpMuted)
                 }
             }
 
@@ -227,12 +227,12 @@ private fun EpisodesPane(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(error, color = VpDanger)
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = onRetry) { Text("Tentar novamente") }
+                    Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3152B), contentColor = Color.White), shape = RoundedCornerShape(9.dp), onClick = onRetry) { Text(tr("Tentar novamente", "Try again", "Intentar de nuevo")) }
                 }
             }
 
             episodes.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Nenhum episódio encontrado.", color = VpMuted)
+                Text(tr("Nenhum episódio encontrado.", "No episodes found.", "No se encontraron episodios."), color = VpMuted)
             }
 
             else -> LazyColumn(

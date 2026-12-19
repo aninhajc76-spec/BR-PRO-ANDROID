@@ -460,7 +460,7 @@ fun BrProApp() {
                 null -> Unit
             }
             resumeItem?.let { item ->
-                AlertDialog(onDismissRequest = { resumeItem = null },
+                AlertDialog(containerColor = Color(0xFF07111E), titleContentColor = Color.White, textContentColor = Color(0xFFDCE9F7), onDismissRequest = { resumeItem = null },
                     title = { Text(tr("Continuar assistindo?", "Continue watching?", "¿Seguir viendo?")) },
                     text = {
                         val where = if (item.type == ContentType.EPISODE) {
@@ -486,16 +486,16 @@ fun BrProApp() {
                 val targetItem = protectedItem
                 val targetAction = protectedCategoryAction
                 val configured = prefs.hasPin()
-                AlertDialog(onDismissRequest = {
-                    protectedItem = null; protectedCategoryAction = null; pinInput = "" 
+                AlertDialog(containerColor = Color(0xFF07111E), titleContentColor = Color.White, textContentColor = Color(0xFFDCE9F7), onDismissRequest = {
+                    protectedItem = null; protectedCategoryAction = null; pinInput = ""
                 },
-                    title = { Text("Categoria protegida") },
+                    title = { Text(tr("Categoria protegida", "Protected category", "Categoría protegida")) },
                     text = { Column {
-                        Text(if (configured) "Informe o PIN parental para acessar esta categoria."
-                             else "Configure um PIN em Configurações antes de abrir esta categoria.")
+                        Text(if (configured) tr("Informe o PIN parental para acessar esta categoria.", "Enter the parental PIN to open this category.", "Ingresa el PIN parental para abrir esta categoría.")
+                             else tr("Configure um PIN em Configurações antes de abrir esta categoria.", "Set a PIN in Settings before opening this category.", "Configura un PIN en Configuración antes de abrir esta categoría."))
                         if (configured) OutlinedTextField(value = pinInput,
                             onValueChange = { pinInput = it.filter(Char::isDigit).take(4); pinError = null },
-                            label = { Text("PIN de 4 números") }, singleLine = true,
+                            label = { Text(tr("PIN de 4 números", "4-digit PIN", "PIN de 4 números")) }, singleLine = true,
                             visualTransformation = PasswordVisualTransformation())
                         pinError?.let { Text(it, color = VpDanger) }
                     } },
@@ -505,16 +505,16 @@ fun BrProApp() {
                             adultUnlocked = true
                             protectionRevision++; catalogVersion++
                             if (targetItem != null) openItem(targetItem) else targetAction?.invoke()
-                        } else pinError = if (configured) "PIN incorreto." else "Crie o PIN em Configurações."
-                    }, enabled = configured) { Text("Desbloquear") } },
+                        } else pinError = if (configured) tr("PIN incorreto.", "Wrong PIN.", "PIN incorrecto.") else tr("Crie o PIN em Configurações.", "Create the PIN in Settings.", "Crea el PIN en Configuración.")
+                    }, enabled = configured) { Text(tr("Desbloquear", "Unlock", "Desbloquear")) } },
                     dismissButton = { TextButton(onClick = {
                         protectedItem = null; protectedCategoryAction = null; pinInput = ""
-                    }) { Text("Cancelar") } }
+                    }) { Text(tr("Cancelar", "Cancel", "Cancelar")) } }
                 )
             }
             playerError?.let { message ->
-                AlertDialog(onDismissRequest = { playerError = null },
-                    title = { Text("Não foi possível reproduzir") }, text = { Text(message) },
+                AlertDialog(containerColor = Color(0xFF07111E), titleContentColor = Color.White, textContentColor = Color(0xFFDCE9F7), onDismissRequest = { playerError = null },
+                    title = { Text(tr("Não foi possível reproduzir", "Could not play", "No se pudo reproducir")) }, text = { Text(message) },
                     confirmButton = { TextButton(onClick = { playerError = null }) { Text("OK") } })
             }
             if (busy && session != null && runCatching { db.countAll() }.getOrDefault(0) == 0) BrProBusy(busyMessage)
@@ -634,8 +634,9 @@ private fun BrProLogin(
         PremiumBackdrop(Modifier.fillMaxSize())
         LanguageToggle(Modifier.align(Alignment.TopEnd).padding(18.dp))
         Card(Modifier.fillMaxWidth(if (wideTvLogin) .55f else .96f).widthIn(max = 540.dp).padding(14.dp),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = VpPanel)) {
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E6FB8).copy(alpha = .55f)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF020812))) {
             Column(Modifier.fillMaxWidth().padding(if (wideTvLogin) 32.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(painterResource(R.drawable.brpro_logo_clean), "BR PRO", Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Fit)
                 BrProLayoutPicker(layoutMode, onLayoutModeChange)
@@ -652,7 +653,9 @@ private fun BrProLogin(
                 Spacer(Modifier.height(18.dp))
                 Button(onClick = { onLogin(username.trim(), password) },
                     enabled = !busy && username.isNotBlank() && password.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Entrar", "Sign in", "Entrar")) }
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF01627), contentColor = Color.White, disabledContainerColor = Color(0xFF3A0A12), disabledContentColor = VpMuted),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Entrar", "Sign in", "Entrar"), fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -682,6 +685,7 @@ private fun BrProSettings(
     var liveFormat by remember { mutableStateOf(prefs.liveFormat) }
 
     AlertDialog(
+        containerColor = Color(0xFF07111E), titleContentColor = Color.White, textContentColor = Color(0xFFDCE9F7),
         onDismissRequest = onClose,
         title = { Text("BR PRO — " + tr("Configurações", "Settings", "Configuración")) },
         text = {
@@ -738,12 +742,12 @@ private fun BrProSettings(
                 }
                 HorizontalDivider()
                 Text(tr("Controle parental", "Parental control", "Control parental"), color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("O PIN é pedido ao abrir uma categoria protegida. Conteúdo restrito não aparece na tela inicial.", color = VpMuted, fontSize = 12.sp)
+                Text(tr("O PIN é pedido ao abrir uma categoria protegida. Conteúdo restrito não aparece na tela inicial.", "The PIN is asked when opening a protected category. Restricted content does not appear on the home screen.", "El PIN se pide al abrir una categoría protegida. El contenido restringido no aparece en la pantalla inicial."), color = VpMuted, fontSize = 12.sp)
                 if (prefs.hasPin()) {
                     OutlinedTextField(
                         value = currentPin,
                         onValueChange = { currentPin = it.filter(Char::isDigit).take(4) },
-                        label = { Text("PIN atual") },
+                        label = { Text(tr("PIN atual", "Current PIN", "PIN actual")) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
@@ -752,23 +756,23 @@ private fun BrProSettings(
                 OutlinedTextField(
                     value = newPin,
                     onValueChange = { newPin = it.filter(Char::isDigit).take(4) },
-                    label = { Text(if (prefs.hasPin()) "Novo PIN (4 números)" else "Criar PIN (4 números)") },
+                    label = { Text(if (prefs.hasPin()) tr("Novo PIN (4 números)", "New PIN (4 digits)", "Nuevo PIN (4 números)") else tr("Criar PIN (4 números)", "Create PIN (4 digits)", "Crear PIN (4 números)")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedButton(onClick = {
                     notice = when {
-                        newPin.length != 4 -> "O PIN deve ter 4 números."
-                        prefs.hasPin() && !prefs.verifyPin(currentPin) -> "PIN atual incorreto."
+                        newPin.length != 4 -> tr("O PIN deve ter 4 números.", "The PIN must have 4 digits.", "El PIN debe tener 4 números.")
+                        prefs.hasPin() && !prefs.verifyPin(currentPin) -> tr("PIN atual incorreto.", "Current PIN is wrong.", "PIN actual incorrecto.")
                         prefs.setPin(newPin) -> {
                             newPin = ""; currentPin = ""; prefs.parentalEnabled = true
                             onProtectionChanged(true)
-                            "PIN parental atualizado."
+                            tr("PIN parental atualizado.", "Parental PIN updated.", "PIN parental actualizado.")
                         }
-                        else -> "Não foi possível salvar o PIN."
+                        else -> tr("Não foi possível salvar o PIN.", "Could not save the PIN.", "No se pudo guardar el PIN.")
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Salvar PIN parental") }
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Salvar PIN parental", "Save parental PIN", "Guardar PIN parental")) }
                 if (notice.isNotBlank()) Text(notice, color = VpMuted, fontSize = 12.sp)
                 HorizontalDivider()
                 OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
