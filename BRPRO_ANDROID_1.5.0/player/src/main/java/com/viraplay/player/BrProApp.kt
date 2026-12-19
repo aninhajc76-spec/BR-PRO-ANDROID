@@ -217,8 +217,11 @@ fun BrProApp() {
                 changed
             }
             BrProRuntime.session = newSession
-            loginStore.save(username, password)
-            hasSavedAccount = true
+            // Salvar credencial nunca derruba login aprovado (projetor
+            // com Keystore quebrado usa fallback dentro do store).
+            hasSavedAccount = withContext(Dispatchers.IO) {
+                runCatching { loginStore.save(username, password) }.getOrDefault(false)
+            }
             session = newSession
             // Desempenho de abertura: com catalogo guardado desta conta, a
             // home abre na hora e a atualizacao roda em segundo plano.
@@ -239,7 +242,21 @@ fun BrProApp() {
         } catch (e: Exception) {
             session = null
             BrProRuntime.session = null
-            error = (e.message ?: "Falha de conexão").take(140)
+            // Erro tecnico em ingles nunca aparece: so mensagem clara
+            // no idioma do app quando o login de verdade falha.
+            val raw = e.message.orEmpty()
+            val knownPortuguese = listOf(
+                "usuário", "senha", "painel", "conta", "Acesso", "servidor",
+                "conexão", "Não", "Confira", "Tente", "Informe", "Falha"
+            ).any { raw.contains(it, ignoreCase = true) }
+            error = if (raw.isNotBlank() && knownPortuguese &&
+                !raw.contains("keystore", ignoreCase = true) &&
+                !raw.contains("operation failed", ignoreCase = true)
+            ) raw.take(140) else tr(
+                "Não foi possível entrar. Confira usuário e senha e tente novamente.",
+                "Could not sign in. Check your username and password and try again.",
+                "No se pudo entrar. Revisa tu usuario y contraseña e inténtalo de nuevo."
+            )
         } finally { busy = false }
     }
 

@@ -243,6 +243,20 @@ gates = {
         'seasonFocus.requestFocus()' in series
         and 'Modifier.focusRequester(seasonFocus)' in series
         and 'OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF496079)), shape = RoundedCornerShape(9.dp), onClick = { onSeason(season) })' not in series,
+    'login nunca cai por salvar credencial (fallback Keystore projetor)':
+        'fun save(username: String, password: String): Boolean' in panel
+        and '"ks1:" + encWith(keyStoreKey(), plain)' in panel
+        and '"sw1:" + encWith(softwareKey(), plain)' in panel
+        and 'brpro_login_fallback_v1' in panel and 'keystore_broken' in panel and 'SecureRandom' in panel
+        and 'SecretKeySpec(raw, "AES")' in panel
+        and 'runCatching { loginStore.save(username, password) }' in app
+        and 'hasSavedAccount = withContext(Dispatchers.IO)' in app,
+    'salvo antigo ilegivel limpa e pede manual uma vez':
+        'prefs.edit().remove("login").apply()' in panel
+        and 'raw.startsWith("sw1:")' in panel and 'raw.startsWith("ks1:")' in panel,
+    'erro tecnico ingles nunca na tela de login':
+        'operation failed' in app and 'Não foi possível entrar. Confira usuário e senha' in app
+        and 'error = (e.message' not in app,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

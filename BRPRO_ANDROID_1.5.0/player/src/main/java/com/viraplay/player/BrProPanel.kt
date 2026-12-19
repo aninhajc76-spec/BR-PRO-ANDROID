@@ -12,6 +12,8 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
+import java.security.SecureRandom
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
@@ -309,15 +311,24 @@ object BrProPanel {
     }
 }
 
-/** AndroidKeyStore AES/GCM. Credentials never go to third-party activation services. */
+/**
+ * Login salvo cifrado AES/GCM. Aparelho normal: chave no AndroidKeyStore.
+ * Projetor/caixa barata com Keystore quebrado (ex.: HY300, "Keystore
+ * operation failed"): cai para chave aleatoria de software guardada em
+ * arquivo privado separado do app. Salvar credencial NUNCA derruba um
+ * login ja aprovado pelo painel. Credencial nunca vai para terceiros.
+ */
 object BrProRuntime {
     @Volatile var session: BrProPanel.Session? = null
 }
 
 class BrProLoginStore(context: Context) {
     private val prefs = context.getSharedPreferences("brpro_secure_login_v1", Context.MODE_PRIVATE)
+    private val fallbackPrefs =
+        context.getSharedPreferences("brpro_login_fallback_v1", Context.MODE_PRIVATE)
     private val alias = "brpro_login_aes_v1"
-    private fun key(): SecretKey {
+
+    private fun keyStoreKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -327,26 +338,82 @@ class BrProLoginStore(context: Context) {
             .setRandomizedEncryptionRequired(true).build())
         return generator.generateKey()
     }
-    private fun enc(s: String): String {
+
+    /** Chave de software do fallback: aleatoria, arquivo privado separado. */
+    private fun softwareKey(): SecretKey {
+        fallbackPrefs.getString("key", null)?.let { encoded ->
+            val raw = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull()
+            if (raw != null && raw.size == 32) return SecretKeySpec(raw, "AES")
+        }
+        val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        check(fallbackPrefs.edit()
+            .putString("key", Base64.encodeToString(raw, Base64.NO_WRAP)).commit()) {
+            "fallback key not stored"
+        }
+        return SecretKeySpec(raw, "AES")
+    }
+
+    private fun encWith(key: SecretKey, s: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key)
         return Base64.encodeToString(cipher.iv + cipher.doFinal(s.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
     }
-    private fun dec(s: String): String {
+
+    private fun decWith(key: SecretKey, s: String): String {
         val raw = Base64.decode(s, Base64.DEFAULT)
+        require(raw.size > 12) { "saved login too short" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, raw.copyOfRange(0, 12)))
         return String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8)
     }
+
     fun credentials(): Pair<String, String>? {
         val raw = prefs.getString("login", null) ?: return null
-        return runCatching {
-            val obj = JSONObject(dec(raw))
+        val parsed = runCatching {
+            val plain = when {
+                raw.startsWith("sw1:") -> decWith(softwareKey(), raw.removePrefix("sw1:"))
+                raw.startsWith("ks1:") -> decWith(keyStoreKey(), raw.removePrefix("ks1:"))
+                // Formato antigo (sem prefixo): sempre AndroidKeyStore.
+                else -> decWith(keyStoreKey(), raw)
+            }
+            val obj = JSONObject(plain)
             obj.getString("username") to obj.getString("password")
         }.getOrNull()
+        if (parsed == null) {
+            // Salvo antigo ilegivel (chave invalidada/Keystore quebrado):
+            // limpa e pede login manual uma vez, sem travar a abertura.
+            // Se era Keystore, marca quebrado para o proximo save ja ir
+            // direto ao fallback em vez de repetir o ciclo.
+            if (!raw.startsWith("sw1:")) {
+                fallbackPrefs.edit().putBoolean("keystore_broken", true).apply()
+            }
+            prefs.edit().remove("login").apply()
+        }
+        return parsed
     }
-    fun save(username: String, password: String) = prefs.edit()
-        .putString("login", enc(JSONObject().put("username", username).put("password", password).toString()))
-        .apply()
-    fun clear() { prefs.edit().clear().apply() }
+
+    /** Retorna true se salvou. Nunca lanca: login aprovado nao cai por isto. */
+    fun save(username: String, password: String): Boolean {
+        val plain = JSONObject().put("username", username).put("password", password).toString()
+        val stored = if (fallbackPrefs.getBoolean("keystore_broken", false)) {
+            runCatching { "sw1:" + encWith(softwareKey(), plain) }.getOrNull()
+        } else {
+            runCatching { "ks1:" + encWith(keyStoreKey(), plain) }
+                .recoverCatching {
+                    fallbackPrefs.edit().putBoolean("keystore_broken", true).apply()
+                    "sw1:" + encWith(softwareKey(), plain)
+                }.getOrNull()
+        } ?: return false
+        return runCatching {
+            prefs.edit().putString("login", stored).commit()
+        }.getOrDefault(false)
+    }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+        fallbackPrefs.edit().clear().apply()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        }
+    }
 }
