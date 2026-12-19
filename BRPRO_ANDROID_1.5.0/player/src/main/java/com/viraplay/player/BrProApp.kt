@@ -73,7 +73,7 @@ fun BrProApp() {
     var session by remember { mutableStateOf<BrProPanel.Session?>(null) }
     var demoMode by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
-    var busyMessage by remember { mutableStateOf("Conectando ao painel BR PRO...") }
+    var busyMessage by remember { mutableStateOf(tr("Conectando ao painel BR PRO...", "Connecting to the BR PRO panel...", "Conectando al panel BR PRO...")) }
     var error by remember { mutableStateOf<String?>(null) }
     var catalogVersion by remember { mutableIntStateOf(0) }
     var playbackVersion by remember { mutableIntStateOf(0) }
@@ -104,7 +104,7 @@ fun BrProApp() {
             return
         }
         try {
-            busyMessage = "Organizando seus canais, filmes e séries..."
+            busyMessage = tr("Organizando seus canais, filmes e séries...", "Organizing your channels, movies and series...", "Organizando tus canales, películas y series...")
             val old = withContext(Dispatchers.IO) { db.hasCatalog() }
             val marker = withContext(Dispatchers.IO) { db.getMeta("playlist_url") }
             val lastSync = withContext(Dispatchers.IO) { db.getMetaLong("last_sync") }
@@ -539,37 +539,33 @@ fun BrProApp() {
  */
 @Composable
 private fun BrProBusy(text: String) {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "brpro_loading")
-    val pulse by transition.animateFloat(
-        initialValue = .94f,
-        targetValue = 1.04f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(900),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "brpro_loading_pulse"
-    )
-    Box(Modifier.fillMaxSize()) {
+    // Tela de entrada do Samsung final: cartao escuro, anel azul/vermelho
+    // girando no proprio eixo, titulo fixo, mensagem da etapa e barra de
+    // duas cores. So aparece enquanto carrega de verdade.
+    val title = tr("Entrando no catálogo...", "Loading catalog...", "Cargando catálogo...")
+    val step = if (text == title) {
+        tr("Autenticando sua conta...", "Authenticating your account...", "Autenticando tu cuenta...")
+    } else text
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         PremiumBackdrop(Modifier.fillMaxSize())
-        Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Surface(
+            color = Color(0xFF020812),
+            shape = RoundedCornerShape(26.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E8CFF).copy(alpha = .55f)),
+            modifier = Modifier.padding(24.dp).widthIn(max = 560.dp)
         ) {
-            Image(
-                painterResource(R.drawable.brpro_logo_clean), "BR PRO",
-                Modifier.width(280.dp).height(150.dp)
-                    .graphicsLayer { scaleX = pulse; scaleY = pulse },
-                contentScale = ContentScale.Fit
-            )
-            Spacer(Modifier.height(26.dp))
-            LinearProgressIndicator(
-                color = VpCyan,
-                trackColor = VpBorder.copy(alpha = .45f),
-                modifier = Modifier.width(240.dp).height(4.dp)
-            )
-            Spacer(Modifier.height(18.dp))
-            Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Column(
+                Modifier.padding(horizontal = 44.dp, vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BrProLoadingRing(size = 72.dp)
+                Spacer(Modifier.height(22.dp))
+                Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(8.dp))
+                Text(step, color = Color(0xFFB9C9DD), fontSize = 14.sp)
+                Spacer(Modifier.height(24.dp))
+                BrProLoadingBar(Modifier.width(300.dp))
+            }
         }
     }
 }

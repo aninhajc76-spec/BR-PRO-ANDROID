@@ -162,6 +162,15 @@ gates = {
         and 'Text("O PIN' not in app,
     'previa TV placeholder limpo com instrucao OK': 'OK: start preview with sound' in tv
         and 'alpha = .38f' in tv,
+    'carregamento Samsung anel azul/vermelho horario + barra duas cores': all(x in common for x in (
+        'BrProLoadingRing', 'Color(0xFF29A9FF)', 'Color(0xFFFF2A2F)',
+        'rotationZ = rotation', 'BrProLoadingBar', 'Color(0xFF159CFF)'))
+        and 'BrProLoadingRing(size = 72.dp)' in app
+        and 'BrProLoadingRing(size = 54.dp)' in splash
+        and 'Autenticando sua conta...' in app,
+    'menu celular fundo limpo indicador vermelho': 'NavigationBar(containerColor = Color(0xFF02040A)' in mobile
+        and 'indicatorColor = VpCyan.copy(alpha = 0.28f)' in mobile
+        and '0xFF071B35' not in mobile,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

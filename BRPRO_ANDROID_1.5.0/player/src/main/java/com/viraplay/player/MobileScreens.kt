@@ -69,15 +69,7 @@ fun MobileShell(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF020714),
-                                    Color(0xFF071B35),
-                                    Color(0xFF210B18)
-                                )
-                            )
-                        )
+                        .background(VpBg)
                         .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -92,10 +84,10 @@ fun MobileShell(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onRefresh, modifier = Modifier.size(42.dp)) {
-                                Icon(Icons.Filled.Refresh, "Atualizar", tint = VpCyan)
+                                Icon(Icons.Filled.Refresh, tr("Atualizar", "Refresh", "Actualizar"), tint = Color.White)
                             }
                             IconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
-                                Icon(Icons.Filled.Settings, "Ajustes", tint = Color.White)
+                                Icon(Icons.Filled.Settings, tr("Ajustes", "Settings", "Ajustes"), tint = Color.White)
                             }
                         }
                     }
@@ -103,7 +95,7 @@ fun MobileShell(
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xEE06172C), tonalElevation = 12.dp) {
+            NavigationBar(containerColor = Color(0xFF02040A), tonalElevation = 0.dp) {
                 listOf(
                     MainSection.HOME to tr("Início", "Home", "Inicio"),
                     MainSection.LIVE to tr("Ao vivo", "Live TV", "TV en vivo"),
@@ -118,8 +110,8 @@ fun MobileShell(
                         label = { Text(label, fontSize = 10.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color.White,
-                            selectedTextColor = VpCyan,
-                            indicatorColor = VpPurple.copy(alpha = 0.42f),
+                            selectedTextColor = Color.White,
+                            indicatorColor = VpCyan.copy(alpha = 0.28f),
                             unselectedIconColor = VpMuted,
                             unselectedTextColor = VpMuted
                         )
@@ -132,7 +124,7 @@ fun MobileShell(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(Brush.verticalGradient(listOf(VpBg, Color(0xFF061A34), Color(0xFF050A20), VpBg)))
+                .background(Color.Transparent)
         ) {
             when (section) {
                 MainSection.HOME -> MobileHome(db, catalogVersion, accessNotice, adultUnlocked, onOpen, onSection, onSupport, onChanged)
@@ -234,7 +226,7 @@ private fun MobileHome(
                         Brush.horizontalGradient(
                             listOf(
                                 Color(0xFF020714).copy(alpha = .96f),
-                                Color(0xFF071B35).copy(alpha = .40f),
+                                Color(0xFF020711).copy(alpha = .40f),
                                 Color.Transparent
                             )
                         )
@@ -403,8 +395,8 @@ private fun HomeQuick(
                     Brush.linearGradient(
                         listOf(
                             accent.copy(alpha = .30f),
-                            Color(0xFF0B2340),
-                            Color(0xFF07162A)
+                            Color(0xFF07111E),
+                            Color(0xFF050B14)
                         )
                     )
                 )

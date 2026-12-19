@@ -2,6 +2,12 @@ package com.viraplay.player
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -326,4 +332,72 @@ fun formatProgress(ms: Long): String {
     val seconds = totalSeconds % 60L
     return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
     else "%02d:%02d".format(minutes, seconds)
+}
+
+/**
+ * Anel de carregamento do Samsung/Roku final: trilho branco suave, arco
+ * azul em cima e vermelho a direita, girando no proprio eixo no sentido
+ * horario (rotationZ positivo no Compose), ponto branco no centro.
+ * Referencia: .login-entering-ring do BRPRO_SAMSUNG_FINAL.
+ */
+@Composable
+fun BrProLoadingRing(modifier: Modifier = Modifier, size: Dp = 72.dp) {
+    val transition = rememberInfiniteTransition(label = "brpro_ring")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "brpro_ring_rotation"
+    )
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }) {
+            val stroke = size.toPx() * 0.085f
+            val inset = stroke / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke)
+            drawArc(Color.White.copy(alpha = .14f), 0f, 360f, false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            drawArc(Color(0xFF29A9FF), -90f, 110f, false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            drawArc(Color(0xFFFF2A2F), 20f, 110f, false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        }
+        Box(Modifier.size(size * 0.22f).clip(RoundedCornerShape(50)).background(Color.White))
+    }
+}
+
+/** Barra de duas cores do Samsung final: azul -> branco -> vermelho deslizando. */
+@Composable
+fun BrProLoadingBar(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "brpro_bar")
+    val offset by transition.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "brpro_bar_offset"
+    )
+    Box(
+        modifier.height(4.dp).clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = .14f))
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .width(maxWidth * 0.45f)
+                    .fillMaxHeight()
+                    .offset(x = maxWidth * offset)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF159CFF), Color.White, Color(0xFFFF242C))
+                        )
+                    )
+            )
+        }
+    }
 }

@@ -106,6 +106,8 @@ fun StartupGate(content: @Composable () -> Unit) {
                         alpha = iconAlpha.value
                     }
             )
+            Spacer(Modifier.height(18.dp))
+            BrProLoadingRing(size = 54.dp)
             Spacer(Modifier.height(16.dp))
             Text(
                 tr("Preparando sua experiência", "Preparing your experience", "Preparando tu experiencia"),
@@ -124,7 +126,7 @@ fun StartupGate(content: @Composable () -> Unit) {
                 .clip(CircleShape)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, VpCyan, VpPurple, Color.Transparent)
+                        listOf(Color(0xFF159CFF), Color.White, Color(0xFFFF242C))
                     )
                 )
                 .alpha(wordAlpha.value)
