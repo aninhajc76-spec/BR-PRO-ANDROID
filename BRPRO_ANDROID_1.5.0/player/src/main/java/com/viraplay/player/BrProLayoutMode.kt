@@ -53,7 +53,13 @@ internal fun detectBrProTv(context: Context, configuration: Configuration): Bool
             val device = InputDevice.getDevice(id)
             device != null && device.sources and InputDevice.SOURCE_DPAD == InputDevice.SOURCE_DPAD
         }
-    return nonTouch && wide && dpadNavigation
+    if (nonTouch && wide && dpadNavigation) return true
+    // Caixas Android TV genericas: declaram touchscreen e nao declaram
+    // leanback, mas tem controle D-pad e tela larga de TV. Sem isso o
+    // AUTO caia no visual de celular na TV (relato 19/12/2026). Tablet
+    // com teclado Bluetooth pode cair aqui; o seletor manual corrige.
+    return wide && configuration.screenWidthDp >= 840 &&
+        configuration.smallestScreenWidthDp >= 540 && dpadNavigation
 }
 
 @Composable

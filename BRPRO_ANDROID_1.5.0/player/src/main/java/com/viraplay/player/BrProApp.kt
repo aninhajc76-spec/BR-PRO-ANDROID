@@ -92,6 +92,7 @@ fun BrProApp() {
     var loginUsername by remember { mutableStateOf("") }
     var loginPassword by remember { mutableStateOf("") }
     var maintenanceMessage by remember { mutableStateOf<String?>(null) }
+    var hasSavedAccount by remember { mutableStateOf(false) }
     var catalogRefreshing by remember { mutableStateOf(false) }
     // Idioma: salvo neste aparelho ou o do aparelho (ingles fora de PT/ES).
     remember { AppLanguage.init(prefs.appLanguage); true }
@@ -217,6 +218,7 @@ fun BrProApp() {
             }
             BrProRuntime.session = newSession
             loginStore.save(username, password)
+            hasSavedAccount = true
             session = newSession
             // Desempenho de abertura: com catalogo guardado desta conta, a
             // home abre na hora e a atualizacao roda em segundo plano.
@@ -298,17 +300,23 @@ fun BrProApp() {
     }
 
     LaunchedEffect(Unit) {
-        // Login salvo MANUAL (Samsung final): campos preenchidos, usuario
-        // visivel e senha oculta; quem aperta Entrar e o cliente.
+        // Login AUTOMATICO (igual Roku aprovado pelo Bruno): depois do
+        // primeiro login, com usuario/senha salvos, reabrir autentica
+        // sozinho mostrando o carregamento novo. Uma tentativa so: se
+        // falhar, volta a tela manual preenchida, com Trocar conta.
+        // Demo nunca vira login automatico salvo.
         val saved = withContext(Dispatchers.IO) { loginStore.credentials() }
         if (saved != null && isDemoCredential(saved.first, saved.second)) {
-            // Registro demo antigo: limpa, demo nunca volta preenchido.
             withContext(Dispatchers.IO) { loginStore.clear() }
+            busy = false
         } else if (saved != null) {
             loginUsername = saved.first
             loginPassword = saved.second
+            hasSavedAccount = true
+            signIn(saved.first, saved.second)
+        } else {
+            busy = false
         }
-        busy = false
         // Manutencao do painel em segundo plano, sem travar a abertura.
         scope.launch(Dispatchers.IO) {
             runCatching { BrProPanel.maintenanceState() }.getOrNull()?.let { (on, message) ->
@@ -343,6 +351,14 @@ fun BrProApp() {
                     onPasswordChange = { loginPassword = it },
                     layoutMode = layoutChoice,
                     onLayoutModeChange = ::updateLayout,
+                    hasSavedAccount = hasSavedAccount,
+                    onSwitchAccount = {
+                        loginStore.clear()
+                        hasSavedAccount = false
+                        loginUsername = ""
+                        loginPassword = ""
+                        error = null
+                    },
                     onLogin = { username, password ->
                         // App-level coroutine lives through login/busy screen transitions.
                         scope.launch { signIn(username, password) }
@@ -621,37 +637,48 @@ private fun BrProLogin(
     onPasswordChange: (String) -> Unit,
     layoutMode: BrProLayoutMode,
     onLayoutModeChange: (BrProLayoutMode) -> Unit,
+    hasSavedAccount: Boolean = false,
+    onSwitchAccount: () -> Unit = {},
     onLogin: (String, String) -> Unit
 ) {
     // If a phone-like emulator is forced to TV mode in portrait, keep the
     // login usable so users can change the mode or rotate the emulator.
     val wideTvLogin = isTv && LocalConfiguration.current.screenWidthDp >= 800
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // TV 960x540dp: cartao compacto para o Entrar caber inteiro, longe
+    // das bordas (overscan). Antes o cartao passava da altura da tela
+    // e o botao aparecia cortado (relato 19/12/2026).
+    val compactLogin = LocalConfiguration.current.screenHeightDp <= 620
+    Box(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
         PremiumBackdrop(Modifier.fillMaxSize())
-        LanguageToggle(Modifier.align(Alignment.TopEnd).padding(18.dp))
-        Card(Modifier.fillMaxWidth(if (wideTvLogin) .55f else .96f).widthIn(max = 540.dp).padding(14.dp),
+        LanguageToggle(Modifier.align(Alignment.TopEnd).padding(6.dp))
+        Card(Modifier.fillMaxWidth(if (wideTvLogin) .55f else .96f).widthIn(max = 540.dp),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E6FB8).copy(alpha = .55f)),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF020812))) {
-            Column(Modifier.fillMaxWidth().padding(if (wideTvLogin) 32.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(painterResource(R.drawable.brpro_logo_clean), "BR PRO", Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Fit)
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (wideTvLogin) 32.dp else 22.dp, vertical = if (compactLogin) 16.dp else 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(R.drawable.brpro_logo_clean), "BR PRO", Modifier.fillMaxWidth().height(if (compactLogin) 78.dp else 140.dp), contentScale = ContentScale.Fit)
                 BrProLayoutPicker(layoutMode, onLayoutModeChange)
-                Spacer(Modifier.height(8.dp))
-                Text(tr("Entre com seu usuário e senha", "Sign in with your username and password", "Entra con tu usuario y contraseña"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (compactLogin) 4.dp else 8.dp))
+                Text(tr("Entre com seu usuário e senha", "Sign in with your username and password", "Entra con tu usuario y contraseña"), color = Color.White, fontSize = if (compactLogin) 17.sp else 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(if (compactLogin) 10.dp else 16.dp))
                 OutlinedTextField(value = username, onValueChange = onUsernameChange, singleLine = true,
                     label = { Text(tr("Usuário", "Username", "Usuario")) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(value = password, onValueChange = onPasswordChange, singleLine = true,
                     label = { Text(tr("Senha", "Password", "Contraseña")) }, visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth())
-                error?.let { Spacer(Modifier.height(10.dp)); Text(it, color = VpDanger) }
-                Spacer(Modifier.height(18.dp))
+                error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = VpDanger, fontSize = 13.sp) }
+                Spacer(Modifier.height(if (compactLogin) 12.dp else 18.dp))
                 Button(onClick = { onLogin(username.trim(), password) },
                     enabled = !busy && username.isNotBlank() && password.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF01627), contentColor = Color.White, disabledContainerColor = Color(0xFF3A0A12), disabledContentColor = VpMuted),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Entrar", "Sign in", "Entrar"), fontWeight = FontWeight.Bold) }
+                    modifier = Modifier.fillMaxWidth().height(if (compactLogin) 50.dp else 54.dp)) { Text(tr("Entrar", "Sign in", "Entrar"), fontWeight = FontWeight.Bold) }
+                if (hasSavedAccount) {
+                    TextButton(onClick = onSwitchAccount, enabled = !busy) {
+                        Text(tr("Trocar conta", "Switch account", "Cambiar cuenta"), color = VpMuted)
+                    }
+                }
             }
         }
     }

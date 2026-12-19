@@ -239,7 +239,7 @@ private fun TvHome(
                         listOf(Color(0xFF02040A), Color(0xFF07020A), Color(0xFF001225))
                     )
                 )
-                .padding(horizontal = 18.dp, vertical = if (compactRail) 12.dp else 18.dp)
+                .padding(horizontal = 24.dp, vertical = if (compactRail) 14.dp else 20.dp)
         ) {
             BrandWordmark(large = false)
             Spacer(Modifier.height(if (compactRail) 10.dp else 18.dp))
@@ -300,7 +300,7 @@ private fun TvHome(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(start = 24.dp, end = 28.dp, top = 18.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
           item {
@@ -790,7 +790,7 @@ private fun TvLive(
         epgLoading = false
     }
 
-    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
         Column(Modifier.width(245.dp).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1197,7 +1197,7 @@ private fun TvVod(
         list = result.items
     }
 
-    Row(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 8.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
         Column(Modifier.width(285.dp).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

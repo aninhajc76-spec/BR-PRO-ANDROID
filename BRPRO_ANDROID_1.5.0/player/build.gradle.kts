@@ -4,8 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val brproVersionCode = providers.gradleProperty("brproVersionCode").orNull?.toIntOrNull() ?: 20
-val brproVersionName = providers.gradleProperty("brproVersionName").orNull ?: "1.5.0"
+// 1.5.1 (vc21): forca a TV a substituir a 1.5.0 e permite conferir a
+// build nas Configuracoes. O workflow atual ainda passa 20/1.5.0 por
+// propriedade, por isso o piso abaixo ignora valores antigos.
+val brproVersionCode = maxOf(providers.gradleProperty("brproVersionCode").orNull?.toIntOrNull() ?: 21, 21)
+val brproVersionName = providers.gradleProperty("brproVersionName").orNull
+    ?.takeIf { it != "1.5.0" } ?: "1.5.1"
 
 android {
     namespace = "com.viraplay.player"

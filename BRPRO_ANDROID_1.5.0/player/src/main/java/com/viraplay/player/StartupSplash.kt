@@ -41,6 +41,7 @@ fun StartupGate(content: @Composable () -> Unit) {
     val wordOffset = remember { Animatable(18f) }
     val glowScale = remember { Animatable(0.55f) }
     val exitAlpha = remember { Animatable(1f) }
+    val barProgress = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         launch { iconAlpha.animateTo(1f, tween(260)) }
@@ -50,7 +51,9 @@ fun StartupGate(content: @Composable () -> Unit) {
         delay(140)
         launch { wordAlpha.animateTo(1f, tween(330)) }
         launch { wordOffset.animateTo(0f, tween(360, easing = FastOutSlowInEasing)) }
-        delay(330)
+        // Tempo minimo visivel (TV passava rapido demais, sem barrinha):
+        // barra azul->branco->vermelho varrendo ate o fim, ~1,5s no total.
+        barProgress.animateTo(1f, tween(1050, easing = LinearEasing))
         exitAlpha.animateTo(0f, tween(140))
         finished = true
     }
@@ -115,21 +118,29 @@ fun StartupGate(content: @Composable () -> Unit) {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
-        }
-
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 34.dp)
-                .width(116.dp)
-                .height(3.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF159CFF), Color.White, Color(0xFFFF242C))
-                    )
+            Spacer(Modifier.height(16.dp))
+            // Barrinha junto ao texto (longe da borda/overscan da TV),
+            // varrendo com o progresso real da inicializacao.
+            Box(
+                Modifier
+                    .width(220.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = .14f))
+                    .alpha(wordAlpha.value)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(barProgress.value.coerceIn(0f, 1f))
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF159CFF), Color.White, Color(0xFFFF242C))
+                            )
+                        )
                 )
-                .alpha(wordAlpha.value)
-        )
+            }
+        }
     }
 }

@@ -95,10 +95,10 @@ internal fun LiveChannelPicker(
     }
     Surface(modifier = modifier, color = VpPanel.copy(alpha = .96f),
         shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp), border = BorderStroke(1.dp, VpBorder)) {
-        Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("CANAIS AO VIVO", color = VpCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { move(-1) }, enabled = !loading, modifier = Modifier.size(40.dp).onFocusChanged { prevArrowFocused = it.isFocused }.background(if (prevArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("‹", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { move(-1) }, enabled = !loading, modifier = Modifier.size(36.dp).onFocusChanged { prevArrowFocused = it.isFocused }.background(if (prevArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("‹", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
                 OutlinedButton(onClick = { enterChannels() },
                     modifier = Modifier.weight(1f).focusRequester(headerFocus).onFocusChanged { headerFocused = it.isFocused }
                         .onPreviewKeyEvent { e ->
@@ -112,13 +112,13 @@ internal fun LiveChannelPicker(
                     contentPadding = PaddingValues(6.dp)) {
                     Text(categories.firstOrNull { it.id == category }?.name ?: "Categorias", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { move(1) }, enabled = !loading, modifier = Modifier.size(40.dp).onFocusChanged { nextArrowFocused = it.isFocused }.background(if (nextArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("›", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { move(1) }, enabled = !loading, modifier = Modifier.size(36.dp).onFocusChanged { nextArrowFocused = it.isFocused }.background(if (nextArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("›", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
             }
             Text(if (refreshing) "Carregando canais…" else "${channels.size} canais carregados", color = VpMuted, fontSize = 10.sp)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (listError) Text("Não foi possível carregar a lista.", color = VpMuted, fontSize = 11.sp)
             error?.let { Text(it, color = Color.White, fontSize = 11.sp) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(channels, key = { it.itemKey }) { item ->
                     // Each row has normal OK and long-press favorite; use the same UI as the catalog.
                     Box(Modifier.fillMaxWidth()) {
@@ -135,7 +135,7 @@ internal fun LiveChannelPicker(
                 TextButton(onClick = onControls) { Text("Controles") }
                 TextButton(onClick = onClose) { Text("Fechar") }
             }
-            Text("↑ categoria • ← → trocar • OK assistir • segure OK: favorito", color = VpMuted, fontSize = 9.sp)
+            Text("↑ categoria • ← → trocar • OK assistir • segure OK: favorito", color = VpMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -151,7 +151,7 @@ private fun ChannelPickerRow(item: CatalogItem, selected: Boolean, enabled: Bool
         shape = RoundedCornerShape(10.dp), border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused || selected) VpGreen else VpBorder),
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
             .then(Modifier.combinedClickable(enabled = enabled, onClick = onChoose, onLongClick = action, onLongClickLabel = "Alternar favorito"))) {
-        Row(Modifier.padding(horizontal = 7.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 7.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(item.name, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (favorite) Text("♥", color = VpCyan, fontSize = 13.sp)
         }

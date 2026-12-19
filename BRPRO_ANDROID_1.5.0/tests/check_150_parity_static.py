@@ -31,13 +31,16 @@ gates = {
     'applicationId e endpoints preservados': 'applicationId = "com.brpro.android"' in build
         and 'const val BASE = "https://brpro.pkdigital.shop"' in panel
         and '/api/login.php' in panel and '/api/catalog.php' in panel,
-    'versao 1.5.0 vc20': '?: 20' in build and '?: "1.5.0"' in build,
+    'versao 1.5.1 vc21 piso anti-workflow antigo': 'maxOf(providers.gradleProperty("brproVersionCode")' in build and '?: 21, 21)' in build and 'takeIf { it != "1.5.0" } ?: "1.5.1"' in build,
     'assinatura so por secrets do GitHub': all(x in build for x in
         ('BRPRO_KEYSTORE_PATH', 'BRPRO_STORE_PASSWORD', 'BRPRO_KEY_ALIAS', 'BRPRO_KEY_PASSWORD')),
     # login salvo manual + demo
-    'login salvo manual preenchido (sem entrar sozinho)':
-        'loginUsername = saved.first' in app and 'loginPassword = saved.second' in app
-        and 'signIn(saved.first' not in app,
+    'login automatico salvo uma vez + Trocar conta (Roku/Bruno)':
+        'signIn(saved.first, saved.second)' in app
+        and app.count('signIn(saved.first') == 1
+        and 'isDemoCredential(saved.first, saved.second)' in app
+        and 'loginStore.clear()' in app and 'Trocar conta' in app
+        and 'hasSavedAccount' in app,
     'usuario visivel, senha oculta': 'PasswordVisualTransformation()' in app,
     'tela Entrando no catalogo': 'Entrando no catálogo...' in app and 'BrProBusy' in app,
     'demo nunca salvo': 'isDemoCredential' in app and 'loginStore.clear()' in app
@@ -95,7 +98,7 @@ gates = {
     # desempenho de abertura
     'home abre com catalogo guardado e atualiza atras': 'hasCatalog' in app
         and 'scope.launch { refreshCatalog() }' in app,
-    'splash sem segurar abertura': 'delay(330)' in read('StartupSplash.kt'),
+    'splash visivel com barrinha varrendo (TV)': 'barProgress.animateTo(1f, tween(1050' in read('StartupSplash.kt') and 'fillMaxWidth(barProgress.value' in read('StartupSplash.kt'),
     # seguranca local (kit OWASP/BugHunter, sem atacar producao)
     'sem segredo/keystore no pacote': not list(root.rglob('*.jks')) and not list(root.rglob('*.keystore'))
         and not list(root.rglob('*.pem')) and not list(root.rglob('*.key')),
@@ -199,6 +202,15 @@ gates = {
     'menu celular fundo limpo indicador vermelho': 'NavigationBar(containerColor = Color(0xFF02040A)' in mobile
         and 'indicatorColor = VpCyan.copy(alpha = 0.28f)' in mobile
         and '0xFF071B35' not in mobile,
+    'menu canais 25% celular e TV': '.fillMaxWidth(.25f)' in player
+        and '.43f' not in player and '.27f' not in player,
+    'login TV compacto Entrar inteiro + safe area': 'compactLogin' in app
+        and 'screenHeightDp <= 620' in app and 'height(if (compactLogin) 78.dp' in app
+        and 'padding(horizontal = 28.dp, vertical = 20.dp)' in app,
+    'deteccao TV caixa generica com D-pad': 'screenWidthDp >= 840' in read('BrProLayoutMode.kt')
+        and 'smallestScreenWidthDp >= 540' in read('BrProLayoutMode.kt'),
+    'overscan TV margens seguras': 'padding(horizontal = 24.dp' in tv
+        and 'padding(horizontal = 28.dp, vertical = 18.dp)' in tv,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

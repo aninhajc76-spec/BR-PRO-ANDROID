@@ -1395,7 +1395,8 @@ fun PlayerScreen(
                     onControls = { closeChannelPicker(true) },
                     onFavoriteChanged = onCatalogChanged,
                     modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight()
-                        .fillMaxWidth(if (isTv) .27f else .43f)
+                        // Menu de canais adaptativo ~25% no celular e na TV (19/12/2026)
+                        .fillMaxWidth(.25f)
                         .pointerInput(item.itemKey) {
                             awaitPointerEventScope {
                                 while (true) {
