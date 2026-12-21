@@ -54,7 +54,8 @@ fun MobileShell(
     onSupport: () -> Unit,
     onSettings: () -> Unit,
     onRefresh: () -> Unit,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    refreshing: Boolean = false
 ) {
     if (section != MainSection.HOME) BackHandler { onSection(MainSection.HOME) }
 
@@ -84,8 +85,16 @@ fun MobileShell(
                         border = androidx.compose.foundation.BorderStroke(1.dp, VpBorder.copy(alpha = .7f))
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onRefresh, modifier = Modifier.size(42.dp)) {
-                                Icon(Icons.Filled.Refresh, tr("Atualizar", "Refresh", "Actualizar"), tint = Color.White)
+                            IconButton(
+                                onClick = onRefresh,
+                                enabled = !refreshing,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                if (refreshing) {
+                                    BrProLoadingRing(size = 24.dp)
+                                } else {
+                                    Icon(Icons.Filled.Refresh, tr("Atualizar", "Refresh", "Actualizar"), tint = Color.White)
+                                }
                             }
                             IconButton(onClick = onSettings, modifier = Modifier.size(42.dp)) {
                                 Icon(Icons.Filled.Settings, tr("Ajustes", "Settings", "Ajustes"), tint = Color.White)

@@ -79,7 +79,8 @@ fun TvShell(
     onSupport: () -> Unit,
     onSettings: () -> Unit,
     onRefresh: () -> Unit,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    refreshing: Boolean = false
 ) {
     var showContinue by remember { mutableStateOf(false) }
 
@@ -118,7 +119,7 @@ fun TvShell(
         Column(
             Modifier.fillMaxSize()
         ) {
-        TvTopNav(section, onSection, { onSection(MainSection.HOME) }, onSupport, onSettings, onRefresh)
+        TvTopNav(section, onSection, { onSection(MainSection.HOME) }, onSupport, onSettings, onRefresh, refreshing)
         when (section) {
             MainSection.LIVE -> TvLive(
                 db = db,
@@ -641,7 +642,8 @@ private fun TvTopNav(
     onHome: () -> Unit,
     onSupport: () -> Unit,
     onSettings: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    refreshing: Boolean = false
 ) {
     Surface(
         color = VpBg,
@@ -663,7 +665,12 @@ private fun TvTopNav(
                 TvNavChip(tr("Favoritos", "Favorites", "Favoritos"), section == MainSection.FAVORITES) { onSection(MainSection.FAVORITES) }
             }
             Spacer(Modifier.weight(1f))
-            TvNavChip(tr("Atualizar", "Refresh", "Actualizar"), false, onRefresh)
+            TvNavChip(
+                if (refreshing) tr("Atualizando...", "Updating...", "Actualizando...")
+                else tr("Atualizar", "Refresh", "Actualizar"),
+                false,
+                if (refreshing) ({}) else onRefresh
+            )
             Spacer(Modifier.width(5.dp))
             TvNavChip(tr("Ajustes", "Settings", "Ajustes"), false, onSettings)
             Spacer(Modifier.width(5.dp))

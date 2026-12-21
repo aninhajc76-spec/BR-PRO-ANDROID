@@ -283,6 +283,30 @@ gates = {
     'refino HD fundo/capa sem mudar design':
         'Brush.verticalGradient' in common and 'ImageRequest.Builder' in common
         and 'crossfade(true)' in common,
+    'atualizar reautentica e troca vencimento (renovacao some aviso)':
+        'suspend fun revalidateSession(): Boolean' in app
+        and 'BrProPanel.signIn(credentials.first, credentials.second)' in app
+        and 'sessionExpiryEpoch = BrProPanel.info(fresh).expiresAtEpochSeconds' in app
+        and 'val revalidated = revalidateSession()' in app
+        and 'remember(sessionExpiryEpoch, demoMode, AppLanguage.code)' in app,
+    'offline mantem ultimo vencimento conhecido':
+        'Sem rede/painel fora: fica o ultimo vencimento conhecido' in app
+        and 'Mantive o catálogo e o vencimento conhecidos' in app,
+    'voltar ao app revalida vencimento sem travar':
+        'DefaultLifecycleObserver' in app and 'override fun onResume' in app
+        and 'lastSessionCheckMs > 15_000L' in app
+        and 'runCatching { revalidateSession() }' in app,
+    'atualizar manual mostra anel barra texto e resultado':
+        'CatalogRefreshCard(' in app and 'Atualizando catálogo...' in app
+        and 'BrProLoadingRing(size = 34.dp)' in app
+        and 'Catálogo atualizado.' in app
+        and 'Não foi possível atualizar. Confira a conexão' in app
+        and 'refreshCatalog(true, manual = true)' in app,
+    'botoes atualizar desabilitados durante (home/config/TV)':
+        'enabled = !refreshing' in mobile and 'BrProLoadingRing(size = 24.dp)' in mobile
+        and app.count('enabled = !refreshing') >= 1
+        and 'BrProLoadingRing(size = 22.dp)' in app
+        and 'Atualizando...' in tv and 'if (refreshing) ({}) else onRefresh' in tv,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

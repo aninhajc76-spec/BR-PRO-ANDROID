@@ -101,42 +101,117 @@ fun BrProApp() {
     var maintenanceMessage by remember { mutableStateOf<String?>(null) }
     var hasSavedAccount by remember { mutableStateOf(false) }
     var catalogRefreshing by remember { mutableStateOf(false) }
+    // Vencimento como estado proprio: revalidacao com o painel troca o
+    // valor na hora (renovacao some com o aviso sem fechar o app).
+    var sessionExpiryEpoch by remember { mutableStateOf<Long?>(null) }
+    var refreshManual by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf("") }
+    var refreshResult by remember { mutableStateOf<String?>(null) }
+    var refreshFailed by remember { mutableStateOf(false) }
+    var lastSessionCheckMs by remember { mutableLongStateOf(0L) }
     // Idioma: salvo neste aparelho ou o do aparelho (ingles fora de PT/ES).
     remember { AppLanguage.init(prefs.appLanguage); true }
 
-    suspend fun refreshCatalog(force: Boolean = false) {
+    /**
+     * Reconsulta o painel com a credencial salva e troca sessao +
+     * vencimento pelos valores atuais. E o que faz a renovacao da
+     * lista (ex.: teste 4h renovado para 1 mes) sumir com o aviso
+     * "vence hoje" sem precisar fechar o app de verdade: antes, o
+     * atualizar catalogo so sincronizava o catalogo e o vencimento
+     * ficava preso na sessao antiga em memoria (relato 21/12/2026,
+     * celular; na TV sumia porque o app tinha fechado mesmo).
+     * Offline/falha: mantem sessao e ultimo vencimento conhecido,
+     * nunca apaga. Retorna true se o painel confirmou.
+     */
+    suspend fun revalidateSession(): Boolean {
+        if (demoMode || session == null || session?.token == "BRPRO_LOCAL_DEMO") return true
+        val credentials = if (loginUsername.isNotBlank() && loginPassword.isNotBlank()) {
+            loginUsername.trim() to loginPassword
+        } else withContext(Dispatchers.IO) { loginStore.credentials() } ?: return false
+        return try {
+            val fresh = withContext(Dispatchers.IO) {
+                BrProPanel.signIn(credentials.first, credentials.second)
+            }
+            session = fresh
+            BrProRuntime.session = fresh
+            sessionExpiryEpoch = BrProPanel.info(fresh).expiresAtEpochSeconds
+            lastSessionCheckMs = System.currentTimeMillis()
+            true
+        } catch (e: BrProMaintenanceException) {
+            throw e
+        } catch (e: Exception) {
+            // Sem rede/painel fora: fica o ultimo vencimento conhecido.
+            false
+        }
+    }
+
+    suspend fun refreshCatalog(force: Boolean = false, manual: Boolean = false) {
         val active = session ?: return
+        if (catalogRefreshing) return
         if (demoMode || active.token == "BRPRO_LOCAL_DEMO") {
             catalogVersion++
             error = null
+            if (manual) {
+                refreshFailed = false
+                refreshResult = tr("Catálogo atualizado.", "Catalog updated.", "Catálogo actualizado.")
+            }
             return
         }
+        catalogRefreshing = true
+        refreshManual = manual
+        refreshResult = null
+        refreshMessage = tr(
+            "Confirmando sua conta no painel...",
+            "Confirming your account with the panel...",
+            "Confirmando tu cuenta en el panel..."
+        )
         try {
+            // Primeiro a conta/vencimento, depois o catalogo: renovacao
+            // feita no painel aparece na hora, mesmo sem sincronizar.
+            val revalidated = revalidateSession()
             busyMessage = tr("Organizando seus canais, filmes e séries...", "Organizing your channels, movies and series...", "Organizando tus canales, películas y series...")
+            refreshMessage = busyMessage
             val old = withContext(Dispatchers.IO) { db.hasCatalog() }
             val marker = withContext(Dispatchers.IO) { db.getMeta("playlist_url") }
             val lastSync = withContext(Dispatchers.IO) { db.getMetaLong("last_sync") }
-            // An authenticated session may have a new token each launch. The catalogue
-            // belongs to this account, not to a token. Playback URLs are refreshed
-            // from the new session before videos are opened.
             if (force || !old || marker != BrProPanel.CATALOG_MARKER ||
                 System.currentTimeMillis() - lastSync > 12L * 60L * 60L * 1000L) {
-                // Catalogo paginado fora da thread da tela, com progresso.
-                catalogRefreshing = true
-                try {
-                    withContext(Dispatchers.IO) {
-                        repository.syncCatalog(BrProPanel.CATALOG_MARKER) { progress ->
-                            busyMessage = progress
-                        }
+                withContext(Dispatchers.IO) {
+                    repository.syncCatalog(BrProPanel.CATALOG_MARKER) { progress ->
+                        busyMessage = progress
+                        refreshMessage = progress
                     }
-                } finally { catalogRefreshing = false }
+                }
             }
             catalogVersion++
             error = null
+            if (manual) {
+                refreshFailed = !revalidated
+                refreshResult = if (revalidated) tr(
+                    "Catálogo atualizado.",
+                    "Catalog updated.",
+                    "Catálogo actualizado."
+                ) else tr(
+                    "Não foi possível confirmar com o painel agora. Mantive o catálogo e o vencimento conhecidos.",
+                    "Could not confirm with the panel right now. Kept the known catalog and expiry.",
+                    "No se pudo confirmar con el panel ahora. Mantuve el catálogo y el vencimiento conocidos."
+                )
+            }
         } catch (e: BrProMaintenanceException) {
             maintenanceMessage = e.message
         } catch (e: Exception) {
             error = "Catálogo: ${e.message.orEmpty().take(100)}"
+            if (manual) {
+                refreshFailed = true
+                refreshResult = tr(
+                    "Não foi possível atualizar. Confira a conexão e tente novamente.",
+                    "Could not update. Check your connection and try again.",
+                    "No se pudo actualizar. Revisa la conexión e inténtalo de nuevo."
+                )
+            }
+        } finally {
+            catalogRefreshing = false
+            refreshManual = false
         }
     }
 
@@ -190,6 +265,7 @@ fun BrProApp() {
                 db.completeGeneration(generation, "brpro-demo://local", "DEMO", "Demonstração local")
             }
             demoMode = true
+            sessionExpiryEpoch = null
             val demoSession = BrProPanel.Session("BRPRO_LOCAL_DEMO", 1, "DEMO", org.json.JSONObject())
             BrProRuntime.session = demoSession
             session = demoSession
@@ -230,6 +306,8 @@ fun BrProApp() {
                 runCatching { loginStore.save(username, password) }.getOrDefault(false)
             }
             session = newSession
+            sessionExpiryEpoch = BrProPanel.info(newSession).expiresAtEpochSeconds
+            lastSessionCheckMs = System.currentTimeMillis()
             // Desempenho de abertura: com catalogo guardado desta conta, a
             // home abre na hora e a atualizacao roda em segundo plano.
             val hasCatalog = !accountChanged && withContext(Dispatchers.IO) {
@@ -364,6 +442,38 @@ fun BrProApp() {
         }
     }
 
+    // Voltar para o app (segundo plano/recents) revalida o vencimento
+    // com o painel sem travar a entrada: renovacao feita enquanto o
+    // app estava aberto aparece ao voltar. Intervalo minimo evita
+    // martelar o painel a cada troca de tela do sistema.
+    val lifecycleOwner = (context as? androidx.activity.ComponentActivity)
+    DisposableEffect(lifecycleOwner, session != null, demoMode) {
+        val owner = lifecycleOwner
+        if (owner == null || session == null || demoMode) {
+            onDispose { }
+        } else {
+            val observer = object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onResume(owner: androidx.lifecycle.LifecycleOwner) {
+                    if (!catalogRefreshing &&
+                        System.currentTimeMillis() - lastSessionCheckMs > 15_000L
+                    ) {
+                        scope.launch { runCatching { revalidateSession() } }
+                    }
+                }
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
+    }
+
+    // Resultado do atualizar some sozinho depois de alguns segundos.
+    LaunchedEffect(refreshResult) {
+        if (refreshResult != null) {
+            kotlinx.coroutines.delay(4_500)
+            refreshResult = null
+        }
+    }
+
     // A settings change increments this revision so catalog filters are recomposed.
     // Categoria adulta so aparece com PIN definido; itens so depois
     // do PIN na sessao. Sem PIN, adulto fica oculto.
@@ -398,7 +508,7 @@ fun BrProApp() {
                     BrProCatalogError(error ?: "Ainda não foi possível carregar o catálogo.",
                         onRetry = { scope.launch { refreshCatalog(true) } },
                         onLogout = {
-                            loginStore.clear(); session = null; demoMode = false; BrProRuntime.session = null; error = null
+                            loginStore.clear(); session = null; demoMode = false; BrProRuntime.session = null; sessionExpiryEpoch = null; error = null
                             scope.launch(Dispatchers.IO) { db.clearBrProAccountData() }
                         })
                 }
@@ -418,10 +528,11 @@ fun BrProApp() {
                         else -> error ?: tr("Atualize o catálogo", "Refresh the catalog", "Actualiza el catálogo")
                     }
                     // Vencimento so faltando 3 dias ou menos/no dia/vencido (regra Bruno).
-                    val expiry = remember(session, demoMode, AppLanguage.code) {
-                        val epoch = session?.takeIf { !demoMode }
-                            ?.let { BrProPanel.info(it).expiresAtEpochSeconds }
-                        expiryInfo(epoch, System.currentTimeMillis(), AppLanguage.code)
+                    val expiry = remember(sessionExpiryEpoch, demoMode, AppLanguage.code) {
+                        expiryInfo(
+                            if (demoMode) null else sessionExpiryEpoch,
+                            System.currentTimeMillis(), AppLanguage.code
+                        )
                     }
                     if (isTv) TvShell(
                         db, repository, section, catalogVersion, playbackVersion, status,
@@ -430,7 +541,8 @@ fun BrProApp() {
                         onSection = { section = it; uiStore.setSection(it.name) },
                         onOpen = ::openItem, onSupport = { overlay = BrProOverlay.Settings },
                         onSettings = { overlay = BrProOverlay.Settings },
-                        onRefresh = { scope.launch { refreshCatalog(true) } }, onChanged = { catalogVersion++ }
+                        onRefresh = { scope.launch { refreshCatalog(true, manual = true) } }, onChanged = { catalogVersion++ },
+                        refreshing = catalogRefreshing
                     ) else MobileShell(
                         db, repository, section, catalogVersion + playbackVersion, status,
                         expiry, adultUnlocked, adultCategoriesVisible,
@@ -438,7 +550,8 @@ fun BrProApp() {
                         onSection = { section = it; uiStore.setSection(it.name) },
                         onOpen = ::openItem, onSupport = { overlay = BrProOverlay.Settings },
                         onSettings = { overlay = BrProOverlay.Settings },
-                        onRefresh = { scope.launch { refreshCatalog(true) } }, onChanged = { catalogVersion++ }
+                        onRefresh = { scope.launch { refreshCatalog(true, manual = true) } }, onChanged = { catalogVersion++ },
+                        refreshing = catalogRefreshing
                     )
                 }
             }
@@ -485,7 +598,10 @@ fun BrProApp() {
                     layoutMode = layoutChoice,
                     onLayoutModeChange = ::updateLayout,
                     onClose = { overlay = null },
-                    onRefresh = { overlay = null; scope.launch { refreshCatalog(true) } },
+                    onRefresh = { scope.launch { refreshCatalog(true, manual = true) } },
+                    refreshing = catalogRefreshing,
+                    refreshResult = refreshResult,
+                    refreshFailed = refreshFailed,
                     onProtectionChanged = { enabled ->
                         if (!enabled) adultUnlocked = true
                         else adultUnlocked = false
@@ -498,7 +614,7 @@ fun BrProApp() {
                         catalogVersion++
                     },
                     onLogout = {
-                        loginStore.clear(); session = null; demoMode = false; BrProRuntime.session = null
+                        loginStore.clear(); session = null; demoMode = false; BrProRuntime.session = null; sessionExpiryEpoch = null
                         scope.launch(Dispatchers.IO) { db.clearBrProAccountData() }
                         activeSeries = null
                         overlay = null; error = null; catalogVersion++
@@ -565,6 +681,26 @@ fun BrProApp() {
                     confirmButton = { TextButton(onClick = { playerError = null }) { Text("OK") } })
             }
             if (busy && session != null && runCatching { db.countAll() }.getOrDefault(0) == 0) BrProBusy(busyMessage)
+            // Feedback do atualizar manual: anel girando + barra + texto,
+            // nunca mais botao parecendo enfeite. Configuracoes aberta
+            // mostra o mesmo estado dentro do proprio botao.
+            if (catalogRefreshing && refreshManual && overlay !is BrProOverlay.Settings) {
+                CatalogRefreshCard(
+                    title = tr("Atualizando catálogo...", "Updating catalog...", "Actualizando catálogo..."),
+                    message = refreshMessage,
+                    failed = false,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 24.dp, vertical = if (isTv) 36.dp else 96.dp)
+                )
+            } else if (!catalogRefreshing && refreshResult != null && overlay !is BrProOverlay.Settings) {
+                CatalogRefreshCard(
+                    title = refreshResult.orEmpty(),
+                    message = "",
+                    failed = refreshFailed,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 24.dp, vertical = if (isTv) 36.dp else 96.dp)
+                )
+            }
             maintenanceMessage?.takeIf { !demoMode }?.let { message ->
                 BrProMaintenance(message) {
                     scope.launch {
@@ -612,6 +748,41 @@ private fun BrProBusy(text: String) {
                 Text(step, color = Color(0xFFB9C9DD), fontSize = 14.sp)
                 Spacer(Modifier.height(24.dp))
                 BrProLoadingBar(Modifier.width(300.dp))
+            }
+        }
+    }
+}
+
+/** Cartao de feedback do atualizar catalogo manual (home TV/celular). */
+@Composable
+private fun CatalogRefreshCard(title: String, message: String, failed: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        color = Color(0xF2020812),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (failed) Color(0xFFFF3045).copy(alpha = .65f) else Color(0xFF2E8CFF).copy(alpha = .55f)
+        ),
+        shadowElevation = 18.dp,
+        modifier = modifier.widthIn(max = 460.dp).fillMaxWidth()
+    ) {
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (message.isNotBlank() || title.contains("...")) {
+                    BrProLoadingRing(size = 34.dp)
+                    Spacer(Modifier.width(14.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (message.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(message, color = Color(0xFFB9C9DD), fontSize = 12.sp)
+                    }
+                }
+            }
+            if (message.isNotBlank() || title.contains("...")) {
+                Spacer(Modifier.height(14.dp))
+                BrProLoadingBar(Modifier.fillMaxWidth())
             }
         }
     }
@@ -725,6 +896,9 @@ private fun BrProSettings(
     onLayoutModeChange: (BrProLayoutMode) -> Unit,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
+    refreshing: Boolean = false,
+    refreshResult: String? = null,
+    refreshFailed: Boolean = false,
     onProtectionChanged: (Boolean) -> Unit,
     onAdultUnlocked: () -> Unit,
     onLogout: () -> Unit
@@ -829,8 +1003,26 @@ private fun BrProSettings(
                 }, modifier = Modifier.fillMaxWidth()) { Text(tr("Salvar PIN parental", "Save parental PIN", "Guardar PIN parental")) }
                 if (notice.isNotBlank()) Text(notice, color = VpMuted, fontSize = 12.sp)
                 HorizontalDivider()
-                OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
-                    Text(tr("Atualizar catálogo agora", "Refresh catalog now", "Actualizar catálogo ahora"))
+                OutlinedButton(
+                    onClick = onRefresh,
+                    enabled = !refreshing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (refreshing) {
+                        BrProLoadingRing(size = 22.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(tr("Atualizando catálogo...", "Updating catalog...", "Actualizando catálogo..."))
+                    } else {
+                        Text(tr("Atualizar catálogo agora", "Refresh catalog now", "Actualizar catálogo ahora"))
+                    }
+                }
+                if (refreshing) BrProLoadingBar(Modifier.fillMaxWidth())
+                if (!refreshing && refreshResult != null) {
+                    Text(
+                        refreshResult,
+                        color = if (refreshFailed) Color(0xFFFF8A80) else Color(0xFF8CE99A),
+                        fontSize = 12.sp
+                    )
                 }
                 OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Sair da conta", "Sign out", "Cerrar sesión"))
