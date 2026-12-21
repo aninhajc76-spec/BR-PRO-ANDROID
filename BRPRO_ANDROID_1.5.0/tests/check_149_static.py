@@ -13,7 +13,7 @@ gates={
  'categorias no player': all(x in picker for x in ('Key.DirectionLeft','Key.DirectionRight','Key.DirectionDown','up = headerFocus')),
  'seleção mantém resolução e player': 'BrProPanel.playbackUrl(active, target, prefs.liveFormat)' in player and 'play(resolved)' in player and 'onCatalogChanged = { catalogVersion++ }' in app,
  'demo local': 'BRPRO_LOCAL_DEMO' in app and 'android.resource://' in player and (root/'player/src/main/res/raw/nature_demo.mp4').is_file(),
- 'proteção de acesso': 'filterNot(::isAdultContent)' in picker and 'filterNot { isAdultCategory(it.name) }' in picker,
+ 'proteção de acesso': '!isAdultContent(it) || adultUnlocked' in picker and 'adultUnlocked' in picker,
  'motor de vídeo preservado': 'org.videolan.android:libvlc-all' in build and 'ExoPlayer.Builder' in player,
  'lista à esquerda e compacta': 'Alignment.CenterStart).fillMaxHeight()' in player and '.fillMaxWidth(.25f)' in player and 'RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)' in picker,
  'inatividade reiniciada por controle e toque': all(x in player for x in ('LaunchedEffect(channelPickerOpen, channelPickerActivity)', 'delay(4_200L)', 'if (navigationKey) channelPickerActivity++', 'PointerEventPass.Initial', 'it.pressed || it.previousPressed')) and player.count('channelPickerActivity++') == 3,

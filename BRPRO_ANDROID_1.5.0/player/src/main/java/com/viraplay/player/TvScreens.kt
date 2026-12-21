@@ -72,6 +72,7 @@ fun TvShell(
     status: String,
     accessNotice: ExpiryInfo?,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean,
     onRestrictedCategory: (() -> Unit) -> Unit,
     onSection: (MainSection) -> Unit,
     onOpen: (CatalogItem) -> Unit,
@@ -88,6 +89,7 @@ fun TvShell(
             db = db,
             version = catalogVersion + playbackVersion,
             adultUnlocked = adultUnlocked,
+                showAdultCategories = showAdultCategories,
             onBack = { showContinue = false },
             onOpen = onOpen
         )
@@ -123,6 +125,7 @@ fun TvShell(
                 repository = repository,
                 catalogVersion = catalogVersion,
                 adultUnlocked = adultUnlocked,
+                showAdultCategories = showAdultCategories,
                 onRestrictedCategory = onRestrictedCategory,
                 onOpen = onOpen,
                 onChanged = onChanged
@@ -132,6 +135,7 @@ fun TvShell(
                 type = ContentType.MOVIE,
                 version = catalogVersion + playbackVersion,
                 adultUnlocked = adultUnlocked,
+                showAdultCategories = showAdultCategories,
                 onRestrictedCategory = onRestrictedCategory,
                 onOpen = onOpen,
                 onChanged = onChanged
@@ -141,6 +145,7 @@ fun TvShell(
                 type = ContentType.SERIES,
                 version = catalogVersion + playbackVersion,
                 adultUnlocked = adultUnlocked,
+                showAdultCategories = showAdultCategories,
                 onRestrictedCategory = onRestrictedCategory,
                 onOpen = onOpen,
                 onChanged = onChanged
@@ -149,6 +154,7 @@ fun TvShell(
                 db = db,
                 version = catalogVersion + playbackVersion,
                 adultUnlocked = adultUnlocked,
+                showAdultCategories = showAdultCategories,
                 onOpen = onOpen,
                 onChanged = onChanged
             )
@@ -584,6 +590,7 @@ private fun TvContinue(
     db: CatalogDb,
     version: Int,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean = false,
     onBack: () -> Unit,
     onOpen: (CatalogItem) -> Unit
 ) {
@@ -696,6 +703,7 @@ private fun TvLive(
     repository: ContentRepository,
     catalogVersion: Int,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean = false,
     onRestrictedCategory: (() -> Unit) -> Unit,
     onOpen: (CatalogItem) -> Unit,
     onChanged: () -> Unit
@@ -746,7 +754,7 @@ private fun TvLive(
     LaunchedEffect(selectedCategory, search, limit, catalogVersion, adultUnlocked, prefs.groupChannels) {
         val result = withContext(Dispatchers.IO) {
             val cats = db.categories(ContentType.LIVE)
-                .filter { !BuildConfig.PLAY_STORE_BUILD || !isAdultCategory(it.name) }
+                .filter { !isAdultCategory(it.name) || showAdultCategories }
             val total = db.count(ContentType.LIVE)
             val items = db.query(
                 type = ContentType.LIVE,
@@ -1157,6 +1165,7 @@ private fun TvVod(
     type: ContentType,
     version: Int,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean = false,
     onRestrictedCategory: (() -> Unit) -> Unit,
     onOpen: (CatalogItem) -> Unit,
     onChanged: () -> Unit
@@ -1178,7 +1187,7 @@ private fun TvVod(
 
     LaunchedEffect(type, selection, search, limit, version, adultUnlocked) {
         val result = withContext(Dispatchers.IO) {
-            val cats = db.categories(type).filter { !BuildConfig.PLAY_STORE_BUILD || !isAdultCategory(it.name) }
+            val cats = db.categories(type).filter { !isAdultCategory(it.name) || showAdultCategories }
             val total = db.count(type)
             val favCount = db.favorites(limit = 1500)
                 .count { it.type == type && (adultUnlocked || !isAdultContent(it)) }
@@ -1325,6 +1334,7 @@ private fun TvFavorites(
     db: CatalogDb,
     version: Int,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean = false,
     onOpen: (CatalogItem) -> Unit,
     onChanged: () -> Unit
 ) {

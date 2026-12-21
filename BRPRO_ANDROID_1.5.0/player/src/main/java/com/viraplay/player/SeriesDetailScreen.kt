@@ -98,6 +98,7 @@ fun SeriesDetailScreen(
                     selectedSeason = selectedSeason,
                     onSeason = { selectedSeason = it },
                     episodes = visibleEpisodes,
+                    parentImage = parent.image ?: parent.backdrop,
                     onPlay = onPlay,
                     onRetry = { refreshToken += 1 },
                     grid = true,
@@ -125,7 +126,7 @@ fun SeriesDetailScreen(
                         model = parent.image,
                         contentDescription = parent.name,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(112.dp).aspectRatio(0.68f)
+                        modifier = Modifier.width(84.dp).aspectRatio(0.68f)
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -134,7 +135,7 @@ fun SeriesDetailScreen(
                             parent.plot.orEmpty().ifBlank { "Série disponível na sua lista." },
                             color = VpMuted,
                             fontSize = 12.sp,
-                            maxLines = 6,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         continueEpisode?.let { episode ->
@@ -155,6 +156,7 @@ fun SeriesDetailScreen(
                     selectedSeason = selectedSeason,
                     onSeason = { selectedSeason = it },
                     episodes = visibleEpisodes,
+                    parentImage = parent.image ?: parent.backdrop,
                     onPlay = onPlay,
                     onRetry = { refreshToken += 1 },
                     modifier = Modifier.weight(1f)
@@ -184,12 +186,12 @@ private fun SeriesBanner(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 AsyncImage(
                     model = parent.image,
                     contentDescription = parent.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(66.dp).height(96.dp)
+                    modifier = Modifier.width(52.dp).height(76.dp)
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -197,7 +199,7 @@ private fun SeriesBanner(
                         Text(tr("SÉRIE", "SERIES", "SERIE"), color = Color(0xFFFF7586), fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
                     }
                     Spacer(Modifier.height(7.dp))
-                    Text(parent.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(parent.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     parent.rating?.let { Text(tr("Nota", "Rating", "Nota") + " $it", color = VpCyan, fontSize = 11.sp) }
                     Spacer(Modifier.height(5.dp))
                     Text(
@@ -229,6 +231,7 @@ private fun EpisodesPane(
     selectedSeason: Int?,
     onSeason: (Int) -> Unit,
     episodes: List<CatalogItem>,
+    parentImage: String? = null,
     onPlay: (CatalogItem) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier,
@@ -302,7 +305,7 @@ private fun EpisodesPane(
                     contentPadding = PaddingValues(bottom = 20.dp)
                 ) {
                     gridItems(episodes, key = { it.itemKey }) { episode ->
-                        EpisodeRow(episode) { onPlay(episode) }
+                        EpisodeRow(episode, parentImage) { onPlay(episode) }
                     }
                 }
             } else {
@@ -312,7 +315,7 @@ private fun EpisodesPane(
                     contentPadding = PaddingValues(bottom = 20.dp)
                 ) {
                     items(episodes, key = { it.itemKey }) { episode ->
-                        EpisodeRow(episode) { onPlay(episode) }
+                        EpisodeRow(episode, parentImage) { onPlay(episode) }
                     }
                 }
             }
@@ -321,12 +324,21 @@ private fun EpisodesPane(
 }
 
 @Composable
-private fun EpisodeRow(item: CatalogItem, onClick: () -> Unit) {
+private fun EpisodeRow(item: CatalogItem, parentImage: String? = null, onClick: () -> Unit) {
     FocusTile(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Imagenzinha do episodio igual Samsung/Roku: capa do
+            // episodio se a lista trouxer, senao a capa da serie.
+            AsyncImage(
+                model = item.image ?: item.backdrop ?: parentImage,
+                contentDescription = item.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.width(64.dp).height(38.dp)
+            )
+            Spacer(Modifier.width(10.dp))
             Surface(color = Color(0xFF101C30), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF36547B)), shape = RoundedCornerShape(10.dp)) {
                 Text(
                     "E${item.episode ?: 1}",

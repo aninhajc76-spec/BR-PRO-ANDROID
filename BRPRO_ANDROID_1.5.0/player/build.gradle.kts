@@ -51,7 +51,14 @@ android {
             buildConfigField("boolean", "PLAY_STORE_BUILD", "false")
         }
         getByName("release") {
-            buildConfigField("boolean", "PLAY_STORE_BUILD", "true")
+            // AAB da Play (bundleRelease) nao expoe adulto nem com PIN.
+            // APK direto (assembleRelease, TV/projetor/celular) mantem o
+            // fluxo PIN: categoria aparece com PIN, pede PIN e libera
+            // so na sessao. Antes era true nos dois e o adulto sumia.
+            val playBundle = gradle.startParameter.taskNames.any {
+                it.contains("bundle", ignoreCase = true)
+            }
+            buildConfigField("boolean", "PLAY_STORE_BUILD", playBundle.toString())
             // Google Play AAB: shrink unused bytecode/resources. Native codecs
             // remain supported; AAB handles ABI-specific delivery.
             isMinifyEnabled = true

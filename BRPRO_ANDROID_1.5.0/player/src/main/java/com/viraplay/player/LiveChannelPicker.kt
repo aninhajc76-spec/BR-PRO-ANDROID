@@ -33,6 +33,7 @@ internal fun LiveChannelPicker(
     db: CatalogDb, current: CatalogItem, grouped: Boolean,
     loading: Boolean, error: String?, onChoose: (CatalogItem) -> Unit,
     onClose: () -> Unit, onControls: () -> Unit, onFavoriteChanged: () -> Unit,
+    adultUnlocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var categories by remember { mutableStateOf(listOf(CategoryEntry("ALL", "Todos", 0))) }
@@ -52,7 +53,7 @@ internal fun LiveChannelPicker(
     val firstFocus = remember { FocusRequester() }
     val state = rememberLazyListState()
     LaunchedEffect(Unit) {
-        val available = try { withContext(Dispatchers.IO) { db.categories(ContentType.LIVE).filterNot { isAdultCategory(it.name) } } }
+        val available = try { withContext(Dispatchers.IO) { db.categories(ContentType.LIVE).filter { !isAdultCategory(it.name) || adultUnlocked } } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { listError = true; emptyList() }
         categories = listOf(CategoryEntry("ALL", "Todos", 0)) + available.filter { it.id != "ALL" }
@@ -65,7 +66,7 @@ internal fun LiveChannelPicker(
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val raw = db.query(ContentType.LIVE, categoryId = category, limit = limit)
-                val allowed = raw.filterNot(::isAdultContent)
+                val allowed = raw.filter { !isAdultContent(it) || adultUnlocked }
                 (if (grouped) groupLiveItems(allowed) else allowed) to (raw.size >= limit)
             }
             channels = loaded.first
@@ -96,7 +97,13 @@ internal fun LiveChannelPicker(
     Surface(modifier = modifier, color = VpPanel.copy(alpha = .96f),
         shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp), border = BorderStroke(1.dp, VpBorder)) {
         Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("CANAIS AO VIVO", color = VpCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            // Acoes integradas no cabecalho: sem faixa preta
+            // Controles/Fechar sobre a lista (atrapalhava TV/celular).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("CANAIS AO VIVO", color = VpCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onControls, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) { Text("⚙", color = Color.White, fontSize = 15.sp) }
+                TextButton(onClick = onClose, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) { Text("✕", color = Color.White, fontSize = 15.sp) }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { move(-1) }, enabled = !loading, modifier = Modifier.size(36.dp).onFocusChanged { prevArrowFocused = it.isFocused }.background(if (prevArrowFocused) VpCyan.copy(alpha = .30f) else Color.Transparent, RoundedCornerShape(12.dp))) { Text("‹", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
                 OutlinedButton(onClick = { enterChannels() },
@@ -131,11 +138,6 @@ internal fun LiveChannelPicker(
                     TextButton(onClick = { limit += 300 }, enabled = !loading) { Text("Carregar mais") }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onControls) { Text("Controles") }
-                TextButton(onClick = onClose) { Text("Fechar") }
-            }
-            Text("↑ categoria • ← → trocar • OK assistir • segure OK: favorito", color = VpMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

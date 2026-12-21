@@ -96,7 +96,13 @@ fun PremiumBackdrop(
     // bem sutil nas bordas, sem imagem pesada atras do conteudo.
     // Samsung final: fundo quase preto #020711, brilho azul embaixo e
     // vermelho no topo bem sutis (nada de azul saturado em degrade).
-    Box(modifier.background(VpBg)) {
+    Box(
+        modifier.background(
+            Brush.verticalGradient(
+                listOf(Color(0xFF030B18), VpBg, Color(0xFF01040B))
+            )
+        )
+    ) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
@@ -186,7 +192,14 @@ fun PosterCard(
                 .combinedClickable(onClick = onClick, onLongClick = toggle, onLongClickLabel = "Alternar favorito")
         ) {
             AsyncImage(
-                model = item.image, contentDescription = item.name,
+                // Capa no tamanho do card (nitida sem baixar gigante):
+                // leveza no catalogo grande e textura HD uniforme.
+                model = coil.request.ImageRequest.Builder(context)
+                    .data(item.image)
+                    .size((width.value * 3).toInt(), (width.value * 4.4f).toInt())
+                    .crossfade(true)
+                    .build(),
+                contentDescription = item.name,
                 placeholder = painterResource(R.drawable.brpro_neutral_poster),
                 error = painterResource(R.drawable.brpro_neutral_poster),
                 fallback = painterResource(R.drawable.brpro_neutral_poster),

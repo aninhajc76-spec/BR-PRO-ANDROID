@@ -198,6 +198,7 @@ fun PlayerScreen(
     isTv: Boolean,
     startPosition: Long,
     promotedPlayer: ExoPlayer? = null,
+    adultUnlocked: Boolean = false,
     onBack: () -> Unit,
     nextEpisode: CatalogItem? = null,
     onNextEpisode: (CatalogItem) -> Unit = {},
@@ -1414,7 +1415,7 @@ fun PlayerScreen(
                         if (target.itemKey == currentItem.itemKey) closeChannelPicker()
                         else if (pendingChannel == null) { channelPickerError = null; pendingChannel = target }
                     }, onClose = { closeChannelPicker() },
-                    onControls = { closeChannelPicker(true) },
+                    onControls = { closeChannelPicker(true) }, adultUnlocked = adultUnlocked,
                     onFavoriteChanged = onCatalogChanged,
                     modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight()
                         // Menu de canais adaptativo ~25% no celular e na TV (19/12/2026)

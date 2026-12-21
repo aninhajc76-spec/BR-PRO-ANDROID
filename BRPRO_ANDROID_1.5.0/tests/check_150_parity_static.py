@@ -237,7 +237,7 @@ gates = {
         'homeContentFocus' in tv and 'height(168.dp)' in tv
         and tv.count('Assistir agora') >= 1,
     'serie TV compacta banner menor sinopse 2 linhas':
-        'width(66.dp).height(96.dp)' in series and 'maxLines = 2' in series
+        'width(52.dp).height(76.dp)' in series and 'maxLines = 2' in series
         and 'width(96.dp).height(140.dp)' not in series,
     'temporada foco retido mesmo tipo de botao':
         'seasonFocus.requestFocus()' in series
@@ -257,6 +257,32 @@ gates = {
     'erro tecnico ingles nunca na tela de login':
         'operation failed' in app and 'Não foi possível entrar. Confira usuário e senha' in app
         and 'error = (e.message' not in app,
+    'PIN adulto: APK direto libera com PIN, AAB Play bloqueia':
+        'playBundle.toString()' in build and 'contains("bundle"' in build
+        and 'adultCategoriesVisible' in app and 'prefs.hasPin()' in app
+        and 'if (adultUnlocked || !prefs.parentalEnabled) { action(); return }' in app
+        and 'showAdultCategories' in tv and 'showAdultCategories' in mobile,
+    'identificador plataforma aditivo no login':
+        '.put("platform", "android")' in panel
+        and '.put("app_version", BuildConfig.VERSION_NAME)' in panel
+        and panel.count('/api/login.php') >= 1,
+    'previa buffer maior + URL em cache + espera curta':
+        'DefaultLoadControl' in preview and 'setBufferDurationsMs(15_000, 50_000' in preview
+        and 'cachedUrl' in preview and 'delay(120)' in preview and 'delay(350)' not in preview,
+    'serie episodios com imagenzinha e banner menor':
+        'item.image ?: item.backdrop ?: parentImage' in series
+        and 'width(64.dp).height(38.dp)' in series
+        and 'width(84.dp)' in series and 'maxLines = 3' in series,
+    'menu canais sem faixa Controles/Fechar':
+        '"Controles"' not in picker and '"Fechar"' not in picker
+        and 'onControls' in picker and 'onClose' in picker,
+    'celular deitado adaptativo AUTO, seletor manda':
+        'phoneLandscape' in app and 'detectedTv || phoneLandscape' in app
+        and 'BrProLayoutMode.MOBILE -> false' in app
+        and 'smallestScreenWidthDp < 600' in app,
+    'refino HD fundo/capa sem mudar design':
+        'Brush.verticalGradient' in common and 'ImageRequest.Builder' in common
+        and 'crossfade(true)' in common,
     'XML valido': all(ET.parse(f).getroot() is not None for f in root.rglob('*.xml')
                       if 'build' not in f.parts),
 }

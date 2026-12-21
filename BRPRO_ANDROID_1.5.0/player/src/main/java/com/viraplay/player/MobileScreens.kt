@@ -47,6 +47,7 @@ fun MobileShell(
     status: String,
     accessNotice: ExpiryInfo?,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean,
     onRestrictedCategory: (() -> Unit) -> Unit,
     onSection: (MainSection) -> Unit,
     onOpen: (CatalogItem) -> Unit,
@@ -128,9 +129,9 @@ fun MobileShell(
         ) {
             when (section) {
                 MainSection.HOME -> MobileHome(db, catalogVersion, accessNotice, adultUnlocked, onOpen, onSection, onSupport, onChanged)
-                MainSection.LIVE -> MobileLibrary(db, repository, ContentType.LIVE, catalogVersion, adultUnlocked, onRestrictedCategory, onOpen, onChanged)
-                MainSection.MOVIES -> MobileLibrary(db, repository, ContentType.MOVIE, catalogVersion, adultUnlocked, onRestrictedCategory, onOpen, onChanged)
-                MainSection.SERIES -> MobileLibrary(db, repository, ContentType.SERIES, catalogVersion, adultUnlocked, onRestrictedCategory, onOpen, onChanged)
+                MainSection.LIVE -> MobileLibrary(db, repository, ContentType.LIVE, catalogVersion, adultUnlocked, showAdultCategories, onRestrictedCategory, onOpen, onChanged)
+                MainSection.MOVIES -> MobileLibrary(db, repository, ContentType.MOVIE, catalogVersion, adultUnlocked, showAdultCategories, onRestrictedCategory, onOpen, onChanged)
+                MainSection.SERIES -> MobileLibrary(db, repository, ContentType.SERIES, catalogVersion, adultUnlocked, showAdultCategories, onRestrictedCategory, onOpen, onChanged)
                 MainSection.FAVORITES -> MobileFavorites(db, catalogVersion, adultUnlocked, onOpen, onChanged)
             }
         }
@@ -477,6 +478,7 @@ private fun MobileLibrary(
     type: ContentType,
     catalogVersion: Int,
     adultUnlocked: Boolean,
+    showAdultCategories: Boolean,
     onRestrictedCategory: (() -> Unit) -> Unit,
     onOpen: (CatalogItem) -> Unit,
     onChanged: () -> Unit
@@ -498,7 +500,7 @@ private fun MobileLibrary(
 
     LaunchedEffect(type, selectedCategory, search, limit, catalogVersion, adultUnlocked) {
         withContext(Dispatchers.IO) {
-            categories = db.categories(type).filter { !BuildConfig.PLAY_STORE_BUILD || !isAdultCategory(it.name) }
+            categories = db.categories(type).filter { !isAdultCategory(it.name) || showAdultCategories }
             totalCount = db.count(type)
             rawItems = db.query(type, selectedCategory, search, limit).filter { item ->
                 !isAdultContent(item) || (!BuildConfig.PLAY_STORE_BUILD && (adultUnlocked || !prefs.parentalEnabled) &&

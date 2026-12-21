@@ -19,6 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -58,6 +59,12 @@ object LivePreviewSession {
 
     fun isTransferred(player: ExoPlayer): Boolean = transferred && this.player === player
 
+    // URL resolvida por canal nesta sessao: reabrir a previa do
+    // mesmo canal nao repete a chamada ao painel.
+    private val resolvedUrls = mutableMapOf<String, String>()
+    fun cachedUrl(itemKey: String): String? = resolvedUrls[itemKey]
+    fun cacheUrl(itemKey: String, url: String) { resolvedUrls[itemKey] = url }
+
     fun clear(player: ExoPlayer) {
         if (this.player === player) {
             this.player = null
@@ -87,7 +94,15 @@ fun LivePreviewPlayer(
     var buffering by remember(item.itemKey) { mutableStateOf(true) }
     var failed by remember(item.itemKey) { mutableStateOf(false) }
     val player = remember {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context)
+            // Buffer maior que o padrao: a previa ja entra com folga
+            // e ampliar nao esvazia a reproducao (travada relatada).
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
+                    .build()
+            )
+            .build().apply {
             // Previa COM som (prioridade do usuario): primeiro OK ja ouve.
             volume = if (muted) 0f else 1f
             repeatMode = Player.REPEAT_MODE_OFF
@@ -118,7 +133,7 @@ fun LivePreviewPlayer(
         // URLs salvas no catalogo local podem ter token vencido: resolve
         // pela sessao ativa e pelo formato escolhido, nao pela URL guardada.
         // Demo toca o video local, sem chamar o painel.
-        val url = withContext(Dispatchers.IO) {
+        val url = LivePreviewSession.cachedUrl(item.itemKey) ?: withContext(Dispatchers.IO) {
             val session = BrProRuntime.session
             when {
                 session == null || session.token == "BRPRO_LOCAL_DEMO" ||
@@ -134,9 +149,10 @@ fun LivePreviewPlayer(
             failed = true
             return@LaunchedEffect
         }
-        // Pequena espera para o foco assentar ao trocar de canal rapido,
-        // sem segurar a abertura quando o cliente para no canal.
-        delay(350)
+        LivePreviewSession.cacheUrl(item.itemKey, url)
+        // Espera curta so para o foco assentar; 350ms somava na
+        // sensacao de previa lenta.
+        delay(120)
         player.repeatMode = if (url.startsWith("android.resource://")) {
             Player.REPEAT_MODE_ONE
         } else {

@@ -59,7 +59,8 @@ object BrProPanel {
         require(username.isNotBlank() && password.isNotBlank()) { "Informe usuário e senha." }
         val response = Http.postJsonResponse(
             "$BASE/api/login.php",
-            JSONObject().put("username", username).put("password", password).put("platform", "android")
+            JSONObject().put("username", username).put("password", password)
+                .put("platform", "android").put("app_version", BuildConfig.VERSION_NAME)
         )
         val json = runCatching { JSONObject(response.body) }.getOrNull()
         throwIfMaintenance(response.status, json)

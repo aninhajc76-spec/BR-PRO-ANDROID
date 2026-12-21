@@ -53,10 +53,17 @@ fun BrProApp() {
     val configuration = LocalConfiguration.current
     val layoutStore = remember(context) { BrProLayoutPreferences(context) }
     var layoutChoice by remember { mutableStateOf(layoutStore.mode) }
+    val detectedTv = detectBrProTv(context, configuration)
+    // Celular deitado (AUTO): visual tipo TV adaptado a tela do
+    // celular. Retrato continua celular; seletor manual manda:
+    // TV forca TV, Celular forca celular mesmo deitado.
+    val phoneLandscape = !detectedTv &&
+        configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+        configuration.smallestScreenWidthDp < 600
     val isTv = when (layoutChoice) {
         BrProLayoutMode.TV -> true
         BrProLayoutMode.MOBILE -> false
-        BrProLayoutMode.AUTO -> detectBrProTv(context, configuration)
+        BrProLayoutMode.AUTO -> detectedTv || phoneLandscape
     }
     fun updateLayout(choice: BrProLayoutMode) {
         layoutStore.mode = choice
@@ -310,7 +317,9 @@ fun BrProApp() {
 
     fun openRestrictedCategory(action: () -> Unit) {
         if (BuildConfig.PLAY_STORE_BUILD) return
-        if (!prefs.parentalEnabled) { action(); return }
+        // PIN ja acertado nesta sessao: nao pede de novo. Fechar e
+        // reabrir o app zera adultUnlocked (estado em memoria).
+        if (adultUnlocked || !prefs.parentalEnabled) { action(); return }
         protectedCategoryAction = action
         pinInput = ""
         pinError = null
@@ -356,7 +365,11 @@ fun BrProApp() {
     }
 
     // A settings change increments this revision so catalog filters are recomposed.
-    val parentalVisible = remember(protectionRevision, adultUnlocked) { adultUnlocked || !prefs.parentalEnabled }
+    // Categoria adulta so aparece com PIN definido; itens so depois
+    // do PIN na sessao. Sem PIN, adulto fica oculto.
+    val adultCategoriesVisible = remember(protectionRevision) {
+        !BuildConfig.PLAY_STORE_BUILD && prefs.hasPin()
+    }
 
     MaterialTheme(colorScheme = VPlayoColors) {
         Box(Modifier.fillMaxSize().background(VpBg)) {
@@ -412,7 +425,7 @@ fun BrProApp() {
                     }
                     if (isTv) TvShell(
                         db, repository, section, catalogVersion, playbackVersion, status,
-                        expiry, parentalVisible,
+                        expiry, adultUnlocked, adultCategoriesVisible,
                         onRestrictedCategory = ::openRestrictedCategory,
                         onSection = { section = it; uiStore.setSection(it.name) },
                         onOpen = ::openItem, onSupport = { overlay = BrProOverlay.Settings },
@@ -420,7 +433,7 @@ fun BrProApp() {
                         onRefresh = { scope.launch { refreshCatalog(true) } }, onChanged = { catalogVersion++ }
                     ) else MobileShell(
                         db, repository, section, catalogVersion + playbackVersion, status,
-                        expiry, parentalVisible,
+                        expiry, adultUnlocked, adultCategoriesVisible,
                         onRestrictedCategory = ::openRestrictedCategory,
                         onSection = { section = it; uiStore.setSection(it.name) },
                         onOpen = ::openItem, onSupport = { overlay = BrProOverlay.Settings },
@@ -456,6 +469,7 @@ fun BrProApp() {
                     PlayerScreen(
                         current.item, db, isTv, current.startPosition,
                         promotedPlayer = current.promotedPlayer,
+                        adultUnlocked = adultUnlocked,
                         onBack = {
                             overlay = activeSeries?.let { BrProOverlay.Series(it) }
                             playbackVersion++
