@@ -101,6 +101,17 @@ fun expiryInfo(
     return ExpiryInfo(fixed, warning, warning != null, days, expired = days < 0L)
 }
 
+/** Data dd/MM/yyyy do vencimento confirmado, ou null sem data. */
+fun expiryDateText(
+    expiresAtEpochSeconds: Long?,
+    timeZone: TimeZone = TimeZone.getDefault()
+): String? {
+    val epoch = expiresAtEpochSeconds?.takeIf { it > 1_000_000_000L } ?: return null
+    return SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
+        .apply { this.timeZone = timeZone }
+        .format(Date(epoch * 1000L))
+}
+
 fun calendarDaysBetween(fromMs: Long, toMs: Long, timeZone: TimeZone): Long {
     fun startOfDay(ms: Long): Long = Calendar.getInstance(timeZone).apply {
         timeInMillis = ms

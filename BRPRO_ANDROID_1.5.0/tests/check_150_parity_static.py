@@ -284,11 +284,22 @@ gates = {
         'Brush.verticalGradient' in common and 'ImageRequest.Builder' in common
         and 'crossfade(true)' in common,
     'atualizar reautentica e troca vencimento (renovacao some aviso)':
-        'suspend fun revalidateSession(): Boolean' in app
+        'suspend fun revalidateSession(retryOnce: Boolean = false): Boolean' in app
         and 'BrProPanel.signIn(credentials.first, credentials.second)' in app
         and 'sessionExpiryEpoch = BrProPanel.info(fresh).expiresAtEpochSeconds' in app
-        and 'val revalidated = revalidateSession()' in app
+        and 'revalidateSession(retryOnce = manual)' in app
         and 'remember(sessionExpiryEpoch, demoMode, AppLanguage.code)' in app,
+    'revalidacao nao repete login e tenta de novo no manual':
+        'lastSessionCheckMs < 90_000L' in app
+        and 'val attempts = if (retryOnce) 2 else 1' in app
+        and 'kotlinx.coroutines.delay(4_000)' in app,
+    'resultado atualizar mostra vencimento confirmado pelo painel':
+        'expiryDateText(sessionExpiryEpoch)' in app
+        and 'Lista vence em $confirmed' in app
+        and 'fun expiryDateText(' in logic,
+    'configuracoes mostra vencimento confirmado':
+        'expiryText = expiryDateText(' in app
+        and 'Lista vence em $date' in app,
     'offline mantem ultimo vencimento conhecido':
         'Sem rede/painel fora: fica o ultimo vencimento conhecido' in app
         and 'Mantive o catálogo e o vencimento conhecidos' in app,

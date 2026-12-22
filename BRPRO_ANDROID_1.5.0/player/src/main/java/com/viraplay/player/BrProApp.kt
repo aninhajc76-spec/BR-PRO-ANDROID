@@ -123,26 +123,40 @@ fun BrProApp() {
      * Offline/falha: mantem sessao e ultimo vencimento conhecido,
      * nunca apaga. Retorna true se o painel confirmou.
      */
-    suspend fun revalidateSession(): Boolean {
+    suspend fun revalidateSession(retryOnce: Boolean = false): Boolean {
         if (demoMode || session == null || session?.token == "BRPRO_LOCAL_DEMO") return true
         val credentials = if (loginUsername.isNotBlank() && loginPassword.isNotBlank()) {
             loginUsername.trim() to loginPassword
         } else withContext(Dispatchers.IO) { loginStore.credentials() } ?: return false
-        return try {
-            val fresh = withContext(Dispatchers.IO) {
-                BrProPanel.signIn(credentials.first, credentials.second)
+        // O painel limita logins por minuto (429): abertura + voltar ao
+        // app + atualizar manual em sequencia pode esbarrar no limite e
+        // a revalidacao falhava em silencio, mantendo o vencimento
+        // antigo na tela (relato 21/12/2026, aviso preso apos renovar).
+        // Manual tenta de novo uma vez; sucesso substitui TODAS as
+        // fontes (sessao, runtime e estado do vencimento). Painel sem
+        // vencimento informado limpa o aviso, nao mantem o antigo.
+        val attempts = if (retryOnce) 2 else 1
+        for (attempt in 1..attempts) {
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    BrProPanel.signIn(credentials.first, credentials.second)
+                }
+                session = fresh
+                BrProRuntime.session = fresh
+                sessionExpiryEpoch = BrProPanel.info(fresh).expiresAtEpochSeconds
+                lastSessionCheckMs = System.currentTimeMillis()
+                return true
+            } catch (e: BrProMaintenanceException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt == attempts) {
+                    // Sem rede/painel fora: fica o ultimo vencimento conhecido.
+                    return false
+                }
+                kotlinx.coroutines.delay(4_000)
             }
-            session = fresh
-            BrProRuntime.session = fresh
-            sessionExpiryEpoch = BrProPanel.info(fresh).expiresAtEpochSeconds
-            lastSessionCheckMs = System.currentTimeMillis()
-            true
-        } catch (e: BrProMaintenanceException) {
-            throw e
-        } catch (e: Exception) {
-            // Sem rede/painel fora: fica o ultimo vencimento conhecido.
-            false
         }
+        return false
     }
 
     suspend fun refreshCatalog(force: Boolean = false, manual: Boolean = false) {
@@ -168,7 +182,11 @@ fun BrProApp() {
         try {
             // Primeiro a conta/vencimento, depois o catalogo: renovacao
             // feita no painel aparece na hora, mesmo sem sincronizar.
-            val revalidated = revalidateSession()
+            // Login recem-confirmado nao repete: cada abertura ja
+            // autentica, e repetir empurra o limite de logins do painel.
+            val revalidated = if (!manual &&
+                System.currentTimeMillis() - lastSessionCheckMs < 90_000L
+            ) true else revalidateSession(retryOnce = manual)
             busyMessage = tr("Organizando seus canais, filmes e séries...", "Organizing your channels, movies and series...", "Organizando tus canales, películas y series...")
             refreshMessage = busyMessage
             val old = withContext(Dispatchers.IO) { db.hasCatalog() }
@@ -187,11 +205,20 @@ fun BrProApp() {
             error = null
             if (manual) {
                 refreshFailed = !revalidated
-                refreshResult = if (revalidated) tr(
-                    "Catálogo atualizado.",
-                    "Catalog updated.",
-                    "Catálogo actualizado."
-                ) else tr(
+                refreshResult = if (revalidated) {
+                    // Mostra a data que o painel confirmou: se renovou,
+                    // a data nova aparece aqui e o aviso some da home.
+                    val confirmed = expiryDateText(sessionExpiryEpoch)
+                    if (confirmed != null) tr(
+                        "Catálogo atualizado. Lista vence em $confirmed.",
+                        "Catalog updated. List expires on $confirmed.",
+                        "Catálogo actualizado. La lista vence el $confirmed."
+                    ) else tr(
+                        "Catálogo atualizado.",
+                        "Catalog updated.",
+                        "Catálogo actualizado."
+                    )
+                } else tr(
                     "Não foi possível confirmar com o painel agora. Mantive o catálogo e o vencimento conhecidos.",
                     "Could not confirm with the panel right now. Kept the known catalog and expiry.",
                     "No se pudo confirmar con el panel ahora. Mantuve el catálogo y el vencimiento conocidos."
@@ -599,6 +626,7 @@ fun BrProApp() {
                     onLayoutModeChange = ::updateLayout,
                     onClose = { overlay = null },
                     onRefresh = { scope.launch { refreshCatalog(true, manual = true) } },
+                    expiryText = expiryDateText(if (demoMode) null else sessionExpiryEpoch),
                     refreshing = catalogRefreshing,
                     refreshResult = refreshResult,
                     refreshFailed = refreshFailed,
@@ -896,6 +924,7 @@ private fun BrProSettings(
     onLayoutModeChange: (BrProLayoutMode) -> Unit,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
+    expiryText: String? = null,
     refreshing: Boolean = false,
     refreshResult: String? = null,
     refreshFailed: Boolean = false,
@@ -923,6 +952,14 @@ private fun BrProSettings(
             ) {
                 // Servidor uma vez so, limpo, igual ao Samsung final.
                 Text(status, color = VpMuted)
+                // Vencimento confirmado pelo painel, sempre visivel aqui
+                // (na home so aparece faltando 3 dias ou menos).
+                expiryText?.let { date ->
+                    Text(
+                        tr("Lista vence em $date", "List expires on $date", "La lista vence el $date"),
+                        color = VpMuted, fontSize = 12.sp
+                    )
+                }
                 BrProLayoutPicker(layoutMode, onLayoutModeChange)
                 HorizontalDivider()
                 Text(tr("Reprodução", "Playback", "Reproducción"), color = Color.White, fontWeight = FontWeight.SemiBold)

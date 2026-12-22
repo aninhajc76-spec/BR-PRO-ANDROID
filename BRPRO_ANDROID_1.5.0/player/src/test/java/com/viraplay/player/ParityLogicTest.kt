@@ -59,6 +59,22 @@ class ParityLogicTest {
         assertTrue(expired.expired)
     }
 
+    @Test fun renovacaoSomeAvisoEVenceHojeContinua() {
+        val zone = TimeZone.getTimeZone("America/Sao_Paulo")
+        val now = java.time.Instant.parse("2026-12-21T15:00:00Z").toEpochMilli()
+        // Teste de 4h vencendo hoje: aviso aparece.
+        val trial = java.time.Instant.parse("2026-12-21T18:00:00Z").epochSecond
+        assertEquals("⚠ Sua lista vence hoje", expiryInfo(trial, now, "pt", zone)!!.warningText)
+        // Renovado para 30 dias: revalidacao troca o vencimento e o
+        // aviso some na hora, sem fechar o app.
+        val renewed = java.time.Instant.parse("2027-01-20T15:00:00Z").epochSecond
+        assertNull(expiryInfo(renewed, now, "pt", zone))
+        assertEquals("20/01/2027", expiryDateText(renewed, zone))
+        // Painel sem vencimento informado: limpa, nao mantem o antigo.
+        assertNull(expiryInfo(null, now, "pt", zone))
+        assertNull(expiryDateText(null, zone))
+    }
+
     @Test fun vencimentoSemDataNaoMostraCaixa() {
         assertNull(expiryInfo(null, 0L, "pt"))
     }
